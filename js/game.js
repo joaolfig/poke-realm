@@ -2155,6 +2155,14 @@ function shieldBreak(P) {
   text(P.x, P.y - 48, '🛡 Escudo quebrou!', '#93c5fd', 13);
   sfx('hit');
 }
+// mochila sempre arrumada: os itens ficam no começo (em cima, à esquerda), na ordem em que estavam, e os espaços
+// vazios no fim. Só roda junto com o redesenho do painel, para nenhum clique usar uma posição antiga.
+function packInv(P) {
+  const items = P.inv.filter(Boolean);
+  if (P.inv.every((it, i) => (i < items.length ? it === items[i] : !it))) return false;
+  P.inv = items.concat(Array(P.inv.length - items.length).fill(null));
+  return true;
+}
 function updatePanel() {
   const P = G.P;
   if (!P) return;
@@ -2179,6 +2187,7 @@ function updatePanel() {
   padFixDom($('p-abil'));
   if (!G.dirty) return;
   G.dirty = false;
+  if (packInv(P) && G.npcOpen) renderNPC(); // a loja aberta também mostra a mochila: redesenha com as posições novas
   const rc = race(P), sub = P.subclass ? subInfo(P.subclass) : null;
   $('p-head').innerHTML = `<div class="pname">${esc(P.name)}</div>${P.title ? `<div class="ptitle" data-title="1" title="${(P.titles || []).length > 1 ? 'Clique para trocar o título' : 'Seu título'}">🏅 ${esc(P.title)}${(P.titles || []).length > 1 ? ' ⇄' : ''}</div>` : ''}<div class="pcls" title="${rc.traco}">${rc.nome} ${c.nome}${sub ? ` (${sub.nome})` : ''} · Nível ${P.lvl}</div><div class="ptm">${typeMatchHTML(pType(P))}${P.tempTypeT > 0 ? '<div class="small">💎 Tipo do cristal, por enquanto</div>' : ''}</div>`;
   let choose = '';
