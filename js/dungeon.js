@@ -185,7 +185,8 @@ function genDungeon(id, theme, seed, zone, floor = 0) {
       chests.push({ x: DG_BASE + id * DG_SPACING + (r.x + r.w / 2) * TILE, y: (r.y + r.h / 2) * TILE, i: chests.length, pz: 1 });
     } else for (const c of door) grid[c] = 1;
   }
-  return { id, theme, seed, zone, grid, rooms, side, chests, mod, hz, floor, mods, pz, tsub, wx: mods.includes('chuva') ? 'chuva' : mods.includes('areia') ? 'areia' : '', ox: DG_BASE + id * DG_SPACING, oy: 0, done: false, doneT: 0, emptyT: 0, ent: { x: 0, y: 0 }, bossId: 0, mini: null };
+  const roster = floor ? towerRoster(seed, floor) : null;
+  return { id, theme, seed, zone, grid, rooms, side, chests, mod, hz, floor, mods, pz, tsub, roster, wx: mods.includes('chuva') ? 'chuva' : mods.includes('areia') ? 'areia' : '', ox: DG_BASE + id * DG_SPACING, oy: 0, done: false, doneT: 0, emptyT: 0, ent: { x: 0, y: 0 }, bossId: 0, mini: null };
 }
 
 function walkable(x, y) {
@@ -556,13 +557,24 @@ function hazardTick(dt) {
  * todas as salas, abre a escada para o próximo. Cada andar é 8% mais forte.
  * A cada 5 andares, um chefe (lendário a partir do 20). Morrer aqui não apaga o personagem.
  */
+/* Pokémon de cada andar: 14 sorteados (pela semente do andar, igual em todos os jogadores) entre o último estágio de
+ * todos os Pokémon das 9 gerações, de qualquer região. Nos guardiões a partir do andar 20, um lendário ou mítico de
+ * qualquer geração. Os dados e sprites começam a carregar quando o andar é criado (antes de alguém entrar). */
+function towerRoster(seed, floor) {
+  const R = mulberry32((seed ^ 0x9e3779b9) >>> 0), ids = new Set();
+  while (ids.size < 14) ids.add(TOWER_DEX[Math.floor(R() * TOWER_DEX.length)]);
+  const r = { ids: [...ids], boss: floor >= 20 && floor % 5 === 0 ? TOWER_LEG[Math.floor(R() * TOWER_LEG.length)] : 0 };
+  loadPokedex(r.boss ? [...r.ids, r.boss] : r.ids).catch(() => {});
+  return r;
+}
 const towerBest = P => ((P.towerR || {})[REGION_ID] || 0);
 const towerCk = P => ((P.towerCk || {})[REGION_ID] || 0);
 function towerRoom(dg, r, pool) {
   const f = dg.floor, c = roomCenter(dg, r), mods = dg.mods || [];
-  const sub = dg.tsub && THEMES[dg.tsub] ? THEMES[dg.tsub].pool.filter(id => POKE[id]) : [];
-  let src = sub.length >= 3 ? [...sub, ...sub, ...pool] : pool;
-  if (mods.includes('tipo')) { const t = pick(src.map(id => POKE[id] && POKE[id].types[0]).filter(Boolean)); const f2 = src.filter(id => POKE[id] && POKE[id].types.includes(t)); if (f2.length) src = f2; }
+  const rs = dg.roster ? dg.roster.ids.filter(id => POKE[id]) : [];
+  let src = rs.length >= 4 ? rs : pool; // se a internet ainda não trouxe os Pokémon do andar, usa os da região
+  // andar de um tipo só: escolhe um tipo com pelo menos 3 espécies no andar, se houver
+  if (mods.includes('tipo')) { const tc = {}; for (const id of src) for (const ty of POKE[id].types) tc[ty] = (tc[ty] || 0) + 1; const big = Object.keys(tc).filter(ty => tc[ty] >= 3), t = pick(big.length ? big : Object.keys(tc)); const f2 = src.filter(id => POKE[id] && POKE[id].types.includes(t)); if (f2.length) src = f2; }
   const tune = (e, boss) => {
     e.dg = dg.id;
     e.maxHp = Math.round(e.maxHp * (boss ? 1.2 : 1.3)); e.hp = e.maxHp; // reforço de masmorra (igual nos clientes)
@@ -571,7 +583,8 @@ function towerRoom(dg, r, pool) {
     e.cd = rand(1.5, 2.6);
   };
   if (r.kind === 'boss') {
-    const pid = f >= 20 && BOSSES.some(id => POKE[id]) ? pick(BOSSES.filter(id => POKE[id])) : pick(src);
+    const lb = dg.roster && POKE[dg.roster.boss] ? dg.roster.boss : 0;
+    const pid = f >= 20 ? lb || (BOSSES.some(id => POKE[id]) ? pick(BOSSES.filter(id => POKE[id])) : pick(src)) : pick(src);
     const b = hostSpawn(pid, 5, 3, c.x, c.y - 40);
     tune(b, true); dg.bossId = b.id;
     emitEvent({ t: 'toast', text: `🗼 Andar ${f}: ${b.p.name} guarda a passagem!`, color: '#a78bfa', big: 1 });
@@ -639,12 +652,13 @@ function towerFall(P, dg, src) {
 }
 function renderTowerNPC(P) {
   if (!storyOver(P)) return `<p class="fala">"A Torre Infinita só se abre para quem venceu a história de ${REGION.nome}. Volte quando for campeão."</p>`;
-  const ck = towerCk(P), starts = [1];
+  const ck = towerCk(P), best = towerBest(P), starts = [1];
   for (let f = 5; f <= ck; f += 5) starts.push(f + 1);
-  return `<p class="fala">"Lá dentro, cada andar é mais difícil que o anterior. A cada 5 andares há um guardião, e quem o vence pode recomeçar dali. Se cair, você volta para cá, sem perder nada."</p>
+  if (best > 1 && !starts.includes(best)) starts.push(best); // sempre dá para voltar direto ao andar mais alto a que você chegou
+  return `<p class="fala">"Lá dentro, cada andar é mais difícil que o anterior, e qualquer Pokémon do mundo pode aparecer. A cada 5 andares há um guardião. Se cair, você volta para cá sem perder nada e pode subir de novo direto do andar mais alto a que chegou."</p>
     <div class="small">Seu recorde em ${REGION.nome}: <b>andar ${towerBest(P) || '—'}</b> · checkpoint: ${ck ? 'andar ' + (ck + 1) : 'nenhum ainda'}</div>
     <h4>Começar no andar</h4>
-    ${starts.map(f => `<div class="shoprow"><span>🗼 Andar ${f} <i>(${f === 1 ? `nível de ${ZONES[5].nome}` : `+${Math.round((Math.pow(1.08, f - 1) - 1) * 100)}% de força`})</i></span><button data-act="torre:${f}" class="good">Abrir portal</button></div>`).join('')}
+    ${starts.map(f => `<div class="shoprow"><span>🗼 Andar ${f}${f === best && f > 1 ? ' <b>(seu recorde)</b>' : ''} <i>(${f === 1 ? `nível de ${ZONES[5].nome}` : `+${Math.round((Math.pow(1.08, f - 1) - 1) * 100)}% de força`})</i></span><button data-act="torre:${f}" class="good">Abrir portal</button></div>`).join('')}
     <div class="small">O grupo entra junto pelo portal. Cada andar dá itens; os guardiões dão mais.</div>`;
 }
 

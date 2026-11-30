@@ -23,6 +23,11 @@ function hmFix(p) {
   if (p.id >= 810) { const hm = new Set(p.hm || []); for (const [k, ts] of Object.entries(HM_BY_TYPE)) if (p.types.some(t => ts.includes(t))) hm.add(k); p.hm = [...hm]; }
   return p;
 }
+// nomes com hífen na PokeAPI (o jogo cortava no hífen: "Mr", "Iron", "Tapu"...)
+const POKE_NAME = { 29: 'Nidoran♀', 32: 'Nidoran♂', 122: 'Mr. Mime', 250: 'Ho-Oh', 439: 'Mime Jr.', 474: 'Porygon-Z', 772: 'Type: Null', 782: 'Jangmo-o', 783: 'Hakamo-o', 784: 'Kommo-o',
+  785: 'Tapu Koko', 786: 'Tapu Lele', 787: 'Tapu Bulu', 788: 'Tapu Fini', 866: 'Mr. Rime', 984: 'Great Tusk', 985: 'Scream Tail', 986: 'Brute Bonnet', 987: 'Flutter Mane', 988: 'Slither Wing',
+  989: 'Sandy Shocks', 990: 'Iron Treads', 991: 'Iron Bundle', 992: 'Iron Hands', 993: 'Iron Jugulis', 994: 'Iron Moth', 995: 'Iron Thorns', 1001: 'Wo-Chien', 1002: 'Chien-Pao', 1003: 'Ting-Lu',
+  1004: 'Chi-Yu', 1005: 'Roaring Moon', 1006: 'Iron Valiant', 1009: 'Walking Wake', 1010: 'Iron Leaves', 1020: 'Gouging Fire', 1021: 'Raging Bolt', 1022: 'Iron Boulder', 1023: 'Iron Crown' };
 async function fetchPoke(id, cache) {
   // o cache guarda só os dados; imagens são recriadas a cada sessão
   const clean = o => { const c = { ...o }; for (const k of ['img', 'imgW', 'imgA', 'imgG', 'url']) delete c[k]; return c; };
@@ -153,6 +158,7 @@ async function loadPokedex(ids, onProg) {
       let p;
       try { p = await fetchPoke(id, pokeCache); }
       catch (e) { p = { id, name: '#' + id, types: ['normal'], stats: {}, exp: 100, height: 10, icon: ICON_URL(id), front: null, hm: [] }; }
+      if (POKE_NAME[id]) p.name = POKE_NAME[id];
       await loadImg(p);
       POKE[id] = p;
       if (onProg) onProg(++done, total);

@@ -166,7 +166,7 @@ function clientOnData(m) {
       seen.add(id);
       let e = G.emap.get(id);
       if (!e) {
-        if (!POKE[pid]) continue;
+        if (!POKE[pid]) { ensurePoke(pid); continue; } // Pokémon de outra região (torre): carrega e aparece no próximo quadro
         e = makeEnemy(id, pid, zone, kind, x, y);
         if (inDungeonArea(x)) { e.maxHp = Math.round(e.maxHp * (kind === 3 ? 1.2 * (st ? 1 : grpK()) : 1.3)); e.hp = e.maxHp; const tdg = dungeonAt(x); if (tdg && tdg.floor) towerScale(e, tdg.floor); } // mesmo reforço de masmorra do host
         if (st === 60) moonMod(e); else if (st >= 40) gymMini(e, st - 40); else if (st >= 10) bountyMod(e, st - 10); else if (st) storyMod(e, st);
