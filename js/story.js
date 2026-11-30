@@ -14,6 +14,10 @@ const needT2 = P => !!(TOWNS[1] && P.story && P.story.ch >= T2_CH && !P.story.t2
 const storyHub = P => (TOWNS[1] && P.story && P.story.t2 ? 1 : 0);
 const storyGuide = P => (storyHub(P) ? NPCS2.find(n => n.id === 'sildo') : NPCS.find(n => n.id === 'sildo'));
 const hubName = P => townName(TOWNS[storyHub(P)]);
+// base do herói: a vila até ele chegar à 2ª cidade pela missão da história; daí em diante, a 2ª cidade.
+// O [R], o Talismã de Abra e o começo de cada sessão levam sempre para ela (por região: antes de chegar lá, nunca para a 2ª cidade)
+const homeTown = P => TOWNS[storyHub(P)] || TOWNS[0];
+const atHome = P => !inDungeonArea(P.x) && townAt(P.x, P.y) === homeTown(P);
 // etapas da história dadas por outros NPCs (REGION.interludes): cada região tem as suas.
 // A 1ª captura (Vendedora de Poké Balls, antes do 1º ginásio) vale em todas.
 // st.ilT = já falou com o NPC · st.ilN = progresso · st.ilD = cumprida (zeram a cada capítulo)
@@ -216,7 +220,7 @@ function storyAct(P, arg) {
   } else if (arg === 't2' && needT2(P)) {
     st.t2 = true;
     giveHM(P, 'fly');
-    G.toasts.push({ text: `📖 A jornada agora parte de ${TOWNS[1].nome}. [R] volta para a última cidade visitada.`, color: '#fde047', t: 6, big: 1 });
+    G.toasts.push({ text: `📖 ${TOWNS[1].nome} agora é a sua base: o [R] te traz para cá e é aqui que você começa cada sessão.`, color: '#fde047', t: 6, big: 1 });
     G.toasts.push({ text: `📖 Capítulo ${st.ch}: ${STORY[st.ch].titulo}`, color: '#fde047', t: 4, big: 1 });
   } else if (arg === 'next' && st.done) {
     const ch = st.ch;

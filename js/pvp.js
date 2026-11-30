@@ -73,7 +73,7 @@ function pvpLeave(lost, by) {
   const P = G.P;
   if (!P) return;
   P.pvp = null;
-  P.x = rand(-50, 50); P.y = rand(55, 80); G.cam.x = P.x; G.cam.y = P.y;
+  { const h = homeTown(P); P.x = h.x + rand(-50, 50); P.y = h.y + rand(55, 80); } G.cam.x = P.x; G.cam.y = P.y;
   P.hp = maxHP(P);
   if (lost) emitEvent({ t: 'pvpout', name: P.name, by: by || '' });
   G.dirty = true;

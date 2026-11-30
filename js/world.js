@@ -1069,7 +1069,7 @@ function renderTemple(P) {
 }
 
 /* ---------- Missão do templo: as maldições do Sangue e da Lua ---------- */
-// P.tq = etapa (0 nada, 1 caçada noturna, 2 relicário, 3 escolha, 4 feita) · P.tqN = progresso
+// P.tq = etapa (0 nada, 1 caçada noturna, 2 relicário, 3 escolha, 4 feita, 5 curado) · P.tqN = progresso
 const TQ_NIGHT = 12, TQ_LVL = 12, TQ_UNDO = 1500;
 function renderLinQuest(P, cleric) {
   const s = P.tq || 0, hd = '<h4>As maldições do templo</h4>';
@@ -1083,11 +1083,13 @@ function renderLinQuest(P, cleric) {
   if (s === 2) return `${hd}<div class="quest cur"><b>⚱️ O relicário</b><p class="fala">"Elas acordaram. Agora preciso do relicário que as prende: ele sempre aparece no fundo de uma masmorra. Derrote o chefe de qualquer masmorra e traga."</p>
     <div class="small">🎯 Conclua uma masmorra (derrote o chefe)</div></div>`;
   if (s === 3) return `${hd}<div class="quest cur"><b>🕯️ O pacto</b><p class="fala">"O relicário está aberto. Escolha qual maldição vai carregar. Ela fica com você em todas as regiões."</p>
-    <div class="shoprow"><span>🧛 <b>Pacto do Sangue: Vampiro</b><br><i>Visão noturna. Rouba 4% do dano que causa. Resiste a Veneno e Sombrio. De dia regenera pela metade fora das cidades e leva +10% de Fogo. A cada noite, 50% de chance de virar morcego aos poucos, conforme escurece (${REGION_ID === 'unova' ? 'Woobat, Swoobat' : 'Zubat, Golbat, Crobat'}), até o amanhecer: rouba 10% e fica +30% mais rápido, mas leva +10% de dano.</i></span><button data-act="tq:vampiro" class="good">Escolher</button></div>
-    <div class="shoprow"><span>🐺 <b>Pacto da Lua: Lobisomem</b><br><i>Visão noturna, instinto (crítico a partir do 19) e faro para baús escondidos; +5% de velocidade. A cada noite, 50% de chance de virar ${POKE[wolfPid()] ? POKE[wolfPid()].name : 'o lobo da região'} aos poucos, conforme escurece, até o amanhecer: +35% de cadência, +20% de dano, uivo que deixa os inimigos lentos e cada abate cura 5% da vida, mas sem poções nem especial. Leva +10% de Fogo e de Fada.</i></span><button data-act="tq:lobisomem" class="good">Escolher</button></div></div>`;
+    <div class="shoprow"><span>🧛 <b>Pacto do Sangue: Vampiro</b><br><i>Visão noturna. Rouba 4% do dano que causa. Resiste a Veneno e Sombrio. De dia regenera pela metade fora das cidades e leva +10% de Fogo. A cada noite, 50% de chance de virar morcego aos poucos, conforme escurece (${POKE[batPid(P)] ? POKE[batPid(P)].name : 'Zubat'}, que evolui com o seu nível), até o amanhecer: ganha o tipo, os tiros e o golpe do Pokémon no especial, rouba 10% e fica +30% mais rápido, mas leva +10% de dano.</i></span><button data-act="tq:vampiro" class="good">Escolher</button></div>
+    <div class="shoprow"><span>🐺 <b>Pacto da Lua: Lobisomem</b><br><i>Visão noturna, instinto (crítico a partir do 19) e faro para baús escondidos; +5% de velocidade. A cada noite, 50% de chance de virar ${POKE[wolfPid()] ? POKE[wolfPid()].name : 'o lobo da região'} aos poucos, conforme escurece, até o amanhecer: ganha o tipo, os tiros e o golpe do Pokémon no especial, +35% de cadência, +20% de dano, uivo que deixa os inimigos lentos e cada abate cura 5% da vida. Leva +10% de Fogo e de Fada.</i></span><button data-act="tq:lobisomem" class="good">Escolher</button></div></div>`;
+  if (s === 5) return `${hd}<div class="quest"><p class="fala">"Seu sangue está limpo: a noite não vai mais te transformar. O relicário continua aqui embaixo, se um dia quiser fazer um novo pacto."</p>
+    <button data-act="tq:again">🕯️ Fazer um novo pacto</button></div>`;
   const L = LIN[P.lin];
-  return `${hd}<div class="quest"><p class="fala">"${L ? `A maldição do ${L.nome} corre em você.` : 'Você não carrega maldição nenhuma.'} Se quiser se livrar dela e escolher de novo, eu faço o ritual... mas não é de graça."</p>
-    <button data-act="tq:undo" ${P.gold < TQ_UNDO ? 'disabled' : ''}>Desfazer o pacto (${TQ_UNDO} 🪙)</button></div>`;
+  return `${hd}<div class="quest"><p class="fala">"A maldição do ${L ? L.nome : 'templo'} corre em você. Se quiser, eu faço o ritual de cura: você volta a ser só você e nunca mais se transforma à noite... mas a cura não é de graça."</p>
+    <button data-act="tq:undo" class="good" ${P.gold < TQ_UNDO ? 'disabled' : ''}>🙏 Curar a maldição (${TQ_UNDO} 🪙)</button>${P.gold < TQ_UNDO ? `<div class="small">Faltam ${TQ_UNDO - P.gold} 🪙.</div>` : ''}</div>`;
 }
 function templeAct(P, a) {
   if (a === 'start' && !P.tq && P.lvl >= TQ_LVL) { P.tq = 1; P.tqN = 0; G.toasts.push({ text: `🕯️ Missão do templo: derrote ${TQ_NIGHT} Pokémon Fantasma ou Sombrio.`, color: '#c4b5fd', t: 5, big: 1 }); }
@@ -1096,7 +1098,13 @@ function templeAct(P, a) {
     burst(P.x, P.y, a === 'vampiro' ? '#7c3aed' : '#dc2626', 40);
     G.toasts.push({ text: a === 'vampiro' ? '🧛 Você selou o Pacto do Sangue. A noite agora é sua.' : '🐺 Você selou o Pacto da Lua. Cuidado quando ela encher...', color: '#fca5a5', t: 6, big: 1 });
     sfx('boss');
-  } else if (a === 'undo' && P.tq === 4 && P.gold >= TQ_UNDO) { P.gold -= TQ_UNDO; P.lin = null; P.tq = 3; if (P.lform) endLForm(P); sfx('pot'); }
+  } else if (a === 'undo' && P.tq === 4 && P.gold >= TQ_UNDO) {
+    P.gold -= TQ_UNDO; P.lin = null; P.tq = 5; P.nightRoll = false; P.transK = 0;
+    if (P.lform) endLForm(P);
+    burst(P.x, P.y, '#fde68a', 40);
+    G.toasts.push({ text: '🙏 A Sacerdotisa Aurora curou a sua maldição. A noite não vai mais te transformar.', color: '#fde68a', t: 6, big: 1 });
+    sfx('pot');
+  } else if (a === 'again' && P.tq === 5) P.tq = 3;
   else return;
   saveGame();
 }

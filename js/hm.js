@@ -121,8 +121,6 @@ function updateHM(dt) {
   extrasTick(P, dt);
   updateHmAnim(dt);
   updateFog(dt);
-  // [R] volta para a última cidade em que o jogador esteve
-  if (!inDungeonArea(P.x)) { const t = townAt(P.x, P.y); if (t && P.lastTown !== t.i) { P.lastTown = t.i; G.dirty = true; } }
   for (const l of LANDMARKS) {
     if (P.fly.includes(l.id) || Math.hypot(P.x - l.x, P.y - l.y) > 260) continue;
     P.fly.push(l.id);
@@ -181,7 +179,6 @@ function flyLand(P, id) {
   if (!l || !pt) return;
   burst(P.x, P.y, '#e0f2fe', 30);
   P.x = l.x + rand(-20, 20); P.y = l.y + rand(14, 30);
-  const tw = townAt(P.x, P.y); if (tw) P.lastTown = tw.i;
   G.cam.x = P.x; G.cam.y = P.y;
   burst(P.x, P.y, '#e0f2fe', 30);
   G.shake = 6;

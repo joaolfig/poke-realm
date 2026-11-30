@@ -322,7 +322,7 @@ function illuEnd(P, why) {
   P.illuT = 0; burst(P.x, P.y, '#7c3aed', 18);
   if (why) { text(P.x, P.y - 44, why, '#c4b5fd', 12); P.abilCd = Math.max(P.abilCd, 3); }
 }
-const wildSigNext = P => (P.illuT > 0 ? SIG_MOVES.explosaonoturna : SIG_MOVES[P.dittoKey || wildSigKey(P.wildPid, P.wildType)]); // sempre o mesmo golpe para cada Pokémon (o Ditto: o copiado)
+const wildSigNext = P => (P.illuT > 0 ? SIG_MOVES.explosaonoturna : SIG_MOVES[P.dittoKey || (P.wildT > 0 ? wildSigKey(P.wildPid, P.wildType) : lformSigKey(P))]); // sempre o mesmo golpe para cada Pokémon (o Ditto: o copiado)
 // Ditto: depois de usar o golpe copiado, volta a ser Ditto
 function dittoBack(P) {
   if (!P.dittoKey) return;
@@ -372,7 +372,7 @@ function wildSig(P) {
   if (S.dash) P.dash = { a, t: 0.22, trailT: 0 }; // investidas: o Druida avança junto
   P.abilCd = surpresa ? SIG_MOVES.ilusao.cd : S.cd || WSIG_CD; P.shotT = G.time;
   G.wsig = (G.wsig || 0) + 1;
-  emitEvent({ t: 'atele', l: list, nm: S.nome, bx: Math.round(P.x), by: Math.round(P.y), ty: P.dittoType || P.wildType, cid: G.wsig, lv: P.lvl });
+  emitEvent({ t: 'atele', l: list, nm: S.nome, bx: Math.round(P.x), by: Math.round(P.y), ty: P.dittoType || (P.wildT > 0 ? P.wildType : pType(P)), cid: G.wsig, lv: P.lvl });
   dittoBack(P);
   if (hasT(P, 'barreira')) { P.shield = Math.max(P.shield || 0, Math.round(maxHP(P) * 0.08)); P.shieldT = Math.max(P.shieldT || 0, 4); }
 }

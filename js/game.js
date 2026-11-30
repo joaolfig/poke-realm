@@ -243,9 +243,9 @@ const race = P => RACES[P.race] || RACES.humano;
 const wxSlow = P => { const w = P && G && G.wx && weatherAt(P.x, P.y); if (!w || !w.slow || pType(P) === 'ice' || M(P, 'wx' + w.k) > 0) return 1; return 1 - (1 - w.slow) * (1 - Math.min(1, M(P, 'wxcapa'))); };
 // Tiefling: +20% de dano com menos da metade da vida
 const infernal = P => (P.race !== 'tiefling' ? 1 : P.hp < maxHP(P) / 2 ? 1.25 : 1.1);
-const pType = P => (P.wildT > 0 ? P.wildType : P.tempTypeT > 0 ? P.tempType : P.ptype);
+const pType = P => (P.wildT > 0 ? P.wildType : P.lform && POKE[P.lform.pid] ? mainType(POKE[P.lform.pid]) : P.tempTypeT > 0 ? P.tempType : P.ptype);
 // arma atual: a da classe ou, na Forma Selvagem, o golpe do tipo do Pokémon
-const curWpn = P => (P.wildT > 0 ? wildWpn(P.wildType) : CLASSES[P.cls].wpn);
+const curWpn = P => (P.wildT > 0 || P.lform ? wildWpn(pType(P)) : CLASSES[P.cls].wpn);
 // valor efetivo usado nas regras: cada 2 pontos de atributo valem 1 (o anel soma direto no efetivo)
 const A = (P, k) => attrEff(P.attrs[k]) / 2 + (P.equip.anel && P.equip.anel.attr === k ? P.equip.anel.bonus : 0);
 // valor mostrado no painel (pontos)
@@ -281,6 +281,7 @@ const abilDur = P => ABIL_DUR[P.subclass || P.cls] || 0;
 // um pouco mais fraco (raiz da proporção entre a recarga atual e a base: 5 s -> 2 s = 63%), e o total ainda cresce
 const abilPow = P => clamp(Math.sqrt(abilCd(P, true) / curAbil(P).cd), 0.55, 1); // Foco e recarga dos itens não enfraquecem o especial
 function abilCd(P, raw) {
+  if (!raw && P.lform) return wildSigNext(P).cd || WSIG_CD; // morcego ou fera: a recarga é a do golpe do Pokémon
   // Forma Selvagem (Druida, Lua e Terra): espera de 30 s depois que a forma acaba no Nv 1, caindo até 10 s no Nv 30
   // Transformado, a recarga é a do golpe da forma; a da Forma Selvagem só começa a contar quando ele volta ao normal
   if (P.cls === 'druida') {
@@ -339,7 +340,7 @@ function createPlayer(name, h) {
 }
 
 const SAVE_FIELDS = ['name', 'cls', 'race', 'ptype', 'subclass', 'lvl', 'xp', 'legends', 'legendIds', 'kills', 'gold', 'attrs', 'points', 'talents', 'talentOffer',
-  'talentPending', 'killsPot', 'attrV2', 'lastTown', 'seenR', 'dexR', 'titles', 'title', 'box', 'towerR', 'towerCk', 'wseed', 'layout', 'expR', 'megaKey', 'megaStones', 'dynaBand', 'fossils', 'fossilQ', 'fossilN', 'bless', 'lin', 'tq', 'moon', 'abraCd', 'equip', 'inv', 'pots', 'balls', 'bag', 'ballSel', 'stories', 'hmsR', 'fly', 'chests', 'recentQ', 'pets', 'petIdx', 'petAct', 'petCap', 'quests', 'qOffers', 'hp'];
+  'talentPending', 'killsPot', 'attrV2', 'seenR', 'dexR', 'titles', 'title', 'box', 'towerR', 'towerCk', 'wseed', 'layout', 'expR', 'megaKey', 'megaStones', 'dynaBand', 'fossils', 'fossilQ', 'fossilN', 'bless', 'lin', 'tq', 'moon', 'abraCd', 'equip', 'inv', 'pots', 'balls', 'bag', 'ballSel', 'stories', 'hmsR', 'fly', 'chests', 'recentQ', 'pets', 'petIdx', 'petAct', 'petCap', 'quests', 'qOffers', 'hp'];
 function saveGame() {
   if (!G || !G.P) return;
   const o = {};
@@ -888,10 +889,8 @@ const enemiesNear = (x, y, r) => G.enemies.filter(e => e.hp > 0 && !e.dead && Ma
 
 function useAbility() {
   const P = G.P;
-  if (P.wildT > 0 && P.cls === 'druida') { wildSig(P); return; }
+  if ((P.wildT > 0 && P.cls === 'druida') || P.lform) { wildSig(P); return; } // transformado (Forma Selvagem, morcego ou fera): o golpe do Pokémon
   if (P.abilCd > 0) return;
-  if (isWolf(P)) { text(P.x, P.y - 40, '🐺 Na fúria não dá para usar o especial', '#fca5a5', 12); return; }
-  if (P.lform && CLASSES[P.cls] === CLASSES.druida) { text(P.x, P.y - 40, 'Você já está transformado', '#fca5a5', 12); return; }
   if (!inDungeonArea(P.x) && inTown(P.x, P.y)) { text(P.x, P.y - 40, '🕊️ A vila é zona de paz', '#fef3c7', 12); return; }
   P.abilCd = abilCd(P); P.shotT = G.time;
   const mw = mouseWorld(), tp = pType(P), lv = P.lvl, pod = A(P, 'POD');
@@ -1090,6 +1089,7 @@ function playerHit(e, b) {
   if (sp) dmg *= abilPow(P);
   if (b && b.dk) dmg *= b.dk;
   if (P.wildT > 0 && !sp) dmg = wildShotDmg(P, dmg);
+  else if (P.lform && !sp) dmg = lformShotDmg(P, dmg);
   if (P.furia > 0) dmg += d(6);
   if (P.seloT > 0) dmg += roll(2, 6);
   dmg = Math.round(dmg * infernal(P) * (pst(P, 3) ? 0.8 : 1));
@@ -1109,7 +1109,7 @@ function playerHit(e, b) {
   if (!crit) sfx(res.eff > 1 ? 'hitSE' : 'hit');
   if ((sp === 3 && Math.random() < 0.35) || (sp === 4 && Math.random() < 0.4)) inflict(e, 2);
   // Forma Selvagem: causa os mesmos status que o Pokémon em que o Druida virou (mesma chance por acerto)
-  if (P.wildT > 0 && !sp) { const ab = petAbility(P.wildPid); if (ab && !e.dead && e.hp > 0 && !e.st && Math.random() < ab.ch) { const st = stPick(ab.st); if (st === 2 && P.wildType === 'electric') e.shockT = G.time + STATUS[2].dur; inflict(e, st); } }
+  if ((P.wildT > 0 || P.lform) && !sp) { const ab = petAbility(P.wildT > 0 ? P.wildPid : P.lform.pid); if (ab && !e.dead && e.hp > 0 && !e.st && Math.random() < ab.ch) { const st = stPick(ab.st); if (st === 2 && pType(P) === 'electric') e.shockT = G.time + STATUS[2].dur; inflict(e, st); } }
   // dano elemental extra das armas encantadas
   for (const et of MA(P, 'etype')) {
     const x = typed(P, e, d(6), et);
@@ -1168,7 +1168,6 @@ function enemyAttack(b) {
 function usePotion() {
   const P = G.P;
   if (P && P.pvp) { text(P.x, P.y - 40, 'Sem poções na arena!', '#fca5a5', 12); return; }
-  if (P && isWolf(P)) { text(P.x, P.y - 40, '🐺 A fera não bebe poções', '#fca5a5', 12); return; }
   if (!P || P.pots.hp <= 0 || (P.hp >= maxHP(P) && !(P.pstT > 0))) return; // com status a poção serve mesmo de vida cheia
   const h = Math.round(Math.max(roll(2, 4) + 2, maxHP(P) * 0.3) * (hasT(P, 'alquimista') ? 1.5 : 1));
   P.hp = Math.min(maxHP(P), P.hp + h);
@@ -1225,8 +1224,8 @@ function updatePlayer(dt) {
   const my = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0);
   const inDg = inDungeonArea(P.x);
   if (inDg && !dungeonAt(P.x)) {
-    P.x = rand(-50, 50); P.y = rand(55, 80);
-    G.toasts.push({ text: 'A masmorra desmoronou! Você foi levado de volta à vila.', color: '#fca5a5', t: 3 });
+    const h = homeTown(P); P.x = h.x + rand(-50, 50); P.y = h.y + rand(55, 80);
+    G.toasts.push({ text: `A masmorra desmoronou! Você foi levado de volta para ${townName(h)}.`, color: '#fca5a5', t: 3 });
     return;
   }
   if (P.dash) { updateDash(dt); P.walk += dt; } // durante o rolamento o movimento normal fica de fora
@@ -1253,7 +1252,7 @@ function updatePlayer(dt) {
     G.recall.t -= dt;
     if (P.moving || P.sinceHit < 0.05) { text(P.x, P.y - 40, G.recall.fly ? 'Fly cancelado' : 'Retorno cancelado', '#fca5a5', 12); G.recall = null; }
     else if (G.recall.t <= 0 && G.recall.fly) { const id = G.recall.fly; G.recall = null; flyLand(P, id); return; }
-    else if (G.recall.t <= 0) { const t = TOWNS[P.lastTown] || TOWNS[0]; G.recall = null; burst(P.x, P.y, '#fde68a', 20); P.x = t.x + rand(-50, 50); P.y = t.y + rand(55, 80); P.recallCd = 45; burst(P.x, P.y, '#fde68a', 20); sfx('pot'); G.cam.x = P.x; G.cam.y = P.y; return; } // o resto do quadro ainda achava que você estava na masmorra (travava o jogo ao voltar dela)
+    else if (G.recall.t <= 0) { const t = homeTown(P); G.recall = null; burst(P.x, P.y, '#fde68a', 20); P.x = t.x + rand(-50, 50); P.y = t.y + rand(55, 80); P.recallCd = 45; burst(P.x, P.y, '#fde68a', 20); sfx('pot'); G.cam.x = P.x; G.cam.y = P.y; return; } // o resto do quadro ainda achava que você estava na masmorra (travava o jogo ao voltar dela)
   }
   const wasSurf = P.surfing;
   if (P.riding && (inDg || !activePet(P) || !G.allies.some(a => a.pet) || !canRide(activePet(P).pid) || G.evo)) P.riding = false;
@@ -2166,11 +2165,11 @@ function updatePanel() {
     <div class="st" title="Bônus de acerto (d20 + isto contra a CA do inimigo)"><span>Acerto</span><b>+${toHit(P)}</b></div>
     <div class="st" title="Ouro"><span>Ouro</span><b style="color:var(--gold)">${P.gold}</b></div><div class="st" title="Insígnias conquistadas em todas as regiões"><span>Insígnias</span><b>${totalBadges(P)}</b></div><div class="st" title="Pokémon lendários derrotados"><span>Lendários</span><b>${(P.legendIds || []).length}</b></div>
     <div class="ptype" title="Seu tipo define o que é super efetivo nos seus ataques e quais ataques te acertam forte">Tipo: ${typeBadge(pType(P))}${P.tempTypeT > 0 ? ` <span class="small">cristal ${Math.ceil(P.tempTypeT)}s (natural: ${TYPE_PT[P.ptype]})</span>` : ''}</div>`;
-  const ab = curAbil(P), cd = abilCd(P), ws = P.wildT > 0 && P.cls === 'druida';
+  const ab = curAbil(P), cd = abilCd(P), ws = (P.wildT > 0 && P.cls === 'druida') || !!P.lform;
   const abH = ws ? `<div class="abil ${P.abilCd > 0 ? 'off' : ''}" title="Golpe do Pokémon em que você se transformou (sempre o mesmo para cada Pokémon)"><i class="cd" style="width:${P.abilCd > 0 ? Math.min(100, P.abilCd / cd * 100) : 0}%"></i><b>[Espaço] ${wildSigNext(P).nome}</b> <span>${P.abilCd > 0 ? P.abilCd.toFixed(1) + 's' : 'pronto'}</span></div>` : `<div class="abil ${P.abilCd > 0 ? 'off' : ''}" title="${ab.desc}"><i class="cd" style="width:${P.abilCd > 0 ? Math.min(100, P.abilCd / cd * 100) : 0}%"></i><b>[Espaço] ${ab.nome}</b> <span>${P.abilCd > 0 ? P.abilCd.toFixed(1) + 's' : 'pronto'}</span></div>`;
   $('p-abil').innerHTML = `${abH}
     ${blessPhase(P) ? `<div class="small" title="${blessOf(P) ? BLESS[blessOf(P)].desc : 'Escolha uma bênção no templo da 2ª cidade'}">✝ Bênção: ${blessOf(P) ? `${BLESS[blessOf(P)].icon} ${BLESS[blessOf(P)].nome}` : `nenhuma (escolha no templo de ${esc(TOWNS[1] ? townName(TOWNS[1]) : 'a 2ª cidade')})`}</div>` : ''}
-    ${blessBuffs(P)}${boostLine(P)}${linBuffs(P)}<div class="small" title="Voltar à última cidade visitada: fique parado 1,5s">[R] ${esc(townName(TOWNS[P.lastTown] || TOWNS[0]))}: ${P.recallCd > 0 ? Math.ceil(P.recallCd) + 's' : 'pronto'}${P.hms.includes('fly') ? ` · [V] Fly (parado 1,5s): ${P.flyCd > 0 ? Math.ceil(P.flyCd) + 's' : 'pronto'} (${P.fly.length} destinos)` : ''}</div>`;
+    ${blessBuffs(P)}${boostLine(P)}${linBuffs(P)}<div class="small" title="Voltar para a sua base: fique parado 1,5s">[R] ${esc(townName(homeTown(P)))}: ${P.recallCd > 0 ? Math.ceil(P.recallCd) + 's' : 'pronto'}${P.hms.includes('fly') ? ` · [V] Fly (parado 1,5s): ${P.flyCd > 0 ? Math.ceil(P.flyCd) + 's' : 'pronto'} (${P.fly.length} destinos)` : ''}</div>`;
   padFixDom($('p-abil'));
   if (!G.dirty) return;
   G.dirty = false;
@@ -2359,7 +2358,7 @@ window.addEventListener('keydown', ev => {
   else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') doDash();
   else if (ev.code === 'KeyN') G.toasts.push({ text: cycleSound(), color: '#e5e7eb', t: 1.8 });
   else if (ev.code === 'KeyR') {
-    if (P.recallCd <= 0 && !G.recall && !inTown(P.x, P.y)) { G.recall = { t: 1.5 }; text(P.x, P.y - 40, `Voltando para ${townName(TOWNS[P.lastTown] || TOWNS[0])}... fique parado`, '#fde68a', 12); }
+    if (P.recallCd <= 0 && !G.recall && !atHome(P)) { G.recall = { t: 1.5 }; text(P.x, P.y - 40, `Voltando para ${townName(homeTown(P))}... fique parado`, '#fde68a', 12); }
     else if (P.recallCd > 0) text(P.x, P.y - 40, `Retorno em ${Math.ceil(P.recallCd)}s`, '#cbd5e1', 12);
   } else if (ev.code === 'Enter') { ev.preventDefault(); openChat(); }
 });
@@ -2557,7 +2556,7 @@ async function startGame(saved) {
   if (P.story.ch > 5 || (P.story.ch === 5 && P.story.done)) { P.story.t2 = true; if (!P.hms.includes('fly')) P.hms.push('fly'); }
   // a ordem das HMs mudou: quem já passou de um ginásio recebe a HM dele (ninguém perde as que já tem)
   for (let c = 1; c < P.story.ch; c++) if (HM_GYM[c] && !P.hms.includes(HM_GYM[c])) P.hms.push(HM_GYM[c]);
-  if (!TOWNS[P.lastTown]) P.lastTown = 0;
+  { const h = homeTown(P); P.x = h.x + rand(-40, 40); P.y = h.y + rand(55, 80); } // cada sessão começa na base
   P.petAct = P.petAct.filter(i => P.pets[i]).slice(0, petSlots(P)); P.petIdx = P.petAct.length ? P.petAct[0] : -1;
   P.hp = Math.min(Math.max(1, P.hp), maxHP(P));
   G.P = P;
@@ -2717,13 +2716,15 @@ const blessBuffs = P => {
 /* ============ Linhagens: Vampiro e Lobisomem (missão do templo da 2ª cidade) ============
  * Ficam por cima da raça. As formas noturnas têm prioridade sobre a Forma Selvagem do Druida:
  * quando começam, encerram a Forma Selvagem, e enquanto duram não dá para trocar de forma.
- * Vampiro: rouba 3% do dano causado; resiste a Veneno e Sombrio; de dia não regenera fora das cidades;
- *   a cada anoitecer, 33% de chance de virar morcego aos poucos (Zubat/Golbat/Crobat pelo nível) até o amanhecer:
- *   rouba 6%, +25% de velocidade, mas recebe +15% de dano.
- * Lobisomem: +5% de velocidade e faro (baús escondidos aparecem de mais longe).
- *   À noite a Lua enche aos poucos (e mais rápido a cada abate) e o herói vai virando fera na tela;
- *   em 100% vira o lobo da região por 12s: +30% de cadência, +15% de dano, uivo que deixa os inimigos lentos,
- *   sem poções nem especial. De dia a Lua esvazia devagar. Fogo e Fada causam +10% nele.
+ * Vampiro: rouba 4% do dano causado; resiste a Veneno e Sombrio; de dia regenera pela metade fora das cidades;
+ *   a cada noite, 50% de chance de virar morcego aos poucos (Zubat/Golbat/Crobat pelo nível) até o amanhecer:
+ *   rouba 10%, +30% de velocidade, mas recebe +10% de dano.
+ * Lobisomem: +5% de velocidade, instinto e faro (baús escondidos aparecem de mais longe).
+ *   A cada noite, 50% de chance de virar o lobo da região até o amanhecer: +35% de cadência, +20% de dano,
+ *   uivo que deixa os inimigos lentos e cada abate cura 5%. Fogo e Fada causam +10% nele.
+ * Transformado, o herói tem o poder do Pokémon: o tipo dele, os tiros do tipo, os status que ele causa e,
+ * no especial, o golpe dele (como a Forma Selvagem do Druida). Poções funcionam normalmente.
+ * A Sacerdotisa Aurora cura a maldição (e, se quiser, faz um novo pacto depois).
  */
 const LIN = {
   vampiro: { nome: 'Vampiro', icon: '🧛', resist: ['poison', 'dark'], fraco: ['fire'] },
@@ -2735,6 +2736,10 @@ const batPid = P => (REGION_ID === 'unova' || REGION_ID === 'galar' ? (P.lvl < 1
 const wolfPid = () => WOLF_PID[REGION_ID] || 59;
 const isBat = P => !!(P.lform && P.lform.kind === 'bat');
 const isWolf = P => !!(P.lform && P.lform.kind === 'wolf');
+// golpe do Pokémon da forma noturna (os de disfarce e cópia ficam com o golpe do tipo)
+const lformSigKey = P => { const pid = P.lform ? P.lform.pid : 0, k = wildSigKey(pid, pType(P)); return SIG_MOVES[k] && !['illu', 'copy'].includes(SIG_MOVES[k].u) ? k : WILD_DEF[pType(P)] || 'investida'; };
+// tiros da forma noturna: o estilo do tipo do Pokémon com o mesmo dano por segundo da arma da classe
+function lformShotDmg(P, dmg) { const wn = CLASSES[P.cls].wpn, ww = curWpn(P); return Math.max(1, Math.round(dmg * wn.rate / (ww.rate * (ww.shots || 1)))); }
 const linSteal = P => (P.lin !== 'vampiro' ? 0 : isBat(P) ? 0.1 : 0.04);
 // dano recebido: fraquezas da linhagem e o morcego mais frágil
 const linTaken = (P, type) => (P.lin && LIN[P.lin].fraco.includes(type) ? 1.1 : 1) * (isBat(P) ? 1.1 : 1);
@@ -2749,13 +2754,13 @@ function startLForm(P, kind) {
   P.riding = false;
   const pid = kind === 'bat' ? batPid(P) : wolfPid();
   ensurePoke(pid);
-  P.lform = { kind, pid };
+  P.lform = { kind, pid }; P.abilCd = Math.min(P.abilCd || 0, 1); // o golpe do Pokémon sai logo
   burst(P.x, P.y, kind === 'bat' ? '#7c3aed' : '#dc2626', 36); burst(P.x, P.y, '#111827', 24);
   if (kind === 'wolf') {
     for (const e of enemiesNear(P.x, P.y, 190)) e.slowT = Math.max(e.slowT || 0, 2);
     G.fx.push({ k: 'ring', x: P.x, y: P.y, r: 0, R: 190, life: 0.7, max: 0.7, color: '#dc2626' }); G.shake = Math.min(10, G.shake + 6);
-    G.toasts.push({ text: '🐺 A escuridão tomou conta: você virou fera até o amanhecer! (sem poções nem especial)', color: '#fca5a5', t: 4, big: 1 });
-  } else G.toasts.push({ text: '🦇 A noite chamou o seu sangue: você virou morcego até o amanhecer!', color: '#c4b5fd', t: 5, big: 1 });
+    G.toasts.push({ text: `🐺 A escuridão tomou conta: você virou ${POKE[pid] ? POKE[pid].name : 'fera'} até o amanhecer! [Espaço]: ${wildSigNext(P).nome}`, color: '#fca5a5', t: 4, big: 1 });
+  } else G.toasts.push({ text: `🦇 A noite chamou o seu sangue: você virou ${POKE[pid] ? POKE[pid].name : 'morcego'} até o amanhecer! [Espaço]: ${wildSigNext(P).nome}`, color: '#c4b5fd', t: 5, big: 1 });
   sfx('boss');
 }
 function endLForm(P) {
@@ -2799,8 +2804,8 @@ function drawLinHero(P, x, y, alpha) {
 const linBuffs = P => {
   if (!P.lin) return '';
   const L = LIN[P.lin];
-  const s = P.lin === 'vampiro' ? (isBat(P) ? '🦇 Morcego até o amanhecer · rouba 10%' : P.transK > 0.05 ? `🦇 Transformando... ${Math.round(P.transK * 100)}%` : `rouba 4% do dano${isNight() ? '' : ' · de dia regenera pela metade fora das cidades'}`)
-    : isWolf(P) ? '🐺 Fera até o amanhecer (+35% cadência, +20% dano, abates curam 5%; sem poções nem especial)' : P.transK > 0.05 ? `🌕 Transformando... ${Math.round(P.transK * 100)}%` : '50% de chance de virar fera a cada noite';
+  const s = P.lin === 'vampiro' ? (isBat(P) ? '🦇 Morcego até o amanhecer · rouba 10% · golpe do Pokémon no especial' : P.transK > 0.05 ? `🦇 Transformando... ${Math.round(P.transK * 100)}%` : `rouba 4% do dano${isNight() ? '' : ' · de dia regenera pela metade fora das cidades'}`)
+    : isWolf(P) ? '🐺 Fera até o amanhecer (+35% cadência, +20% dano, abates curam 5%; golpe do Pokémon no especial)' : P.transK > 0.05 ? `🌕 Transformando... ${Math.round(P.transK * 100)}%` : '50% de chance de virar fera a cada noite';
   return `<div class="small" style="color:#fca5a5">${L.icon} ${L.nome}: ${s}</div>`;
 };
 
@@ -2947,8 +2952,8 @@ function useAbra() {
   if (!(P.bag.abra > 0)) return G.toasts.push({ text: '🌀 Você não tem Talismã de Abra. O Mercador vende.', color: '#fca5a5', t: 2.5 });
   if (P.pvp || inArena(P.x, P.y)) return text(P.x, P.y - 40, 'O talismã não funciona na arena', '#fca5a5', 12);
   if (P.abraCd > 0) return text(P.x, P.y - 40, `🌀 Recarregando (${Math.floor(P.abraCd / 60)}:${String(Math.ceil(P.abraCd % 60)).padStart(2, '0')})`, '#fca5a5', 12);
-  if (!inDungeonArea(P.x) && inTown(P.x, P.y)) return text(P.x, P.y - 40, 'Você já está numa cidade', '#cbd5e1', 12);
-  const t = TOWNS[P.lastTown] || TOWNS[0];
+  if (atHome(P)) return text(P.x, P.y - 40, 'Você já está na sua base', '#cbd5e1', 12);
+  const t = homeTown(P);
   P.bag.abra--; P.abraCd = 300; P.dodgeT = 1.2; P.riding = false; G.recall = null; P.dash = null;
   burst(P.x, P.y, '#c084fc', 34); burst(P.x, P.y, '#fde68a', 16);
   G.fx.push({ k: 'ring', x: P.x, y: P.y, r: 0, R: 90, life: 0.5, max: 0.5, color: '#c084fc' });
@@ -3033,7 +3038,7 @@ function autoTick(P, dt) {
   const f = P.hp / maxHP(P), safe = !inDungeonArea(P.x) && inTown(P.x, P.y);
   if (safe) return;
   if (OPTS.autoFlee && f < AUTO_FLEE && P.bag.abra > 0 && !(P.abraCd > 0)) { useAbra(); return; }
-  if (OPTS.autoPot && f < AUTO_POT && P.pots.hp > 0 && P.autoPotT <= 0 && !isWolf(P)) { usePotion(); P.autoPotT = 5; }
+  if (OPTS.autoPot && f < AUTO_POT && P.pots.hp > 0 && P.autoPotT <= 0) { usePotion(); P.autoPotT = 5; }
 }
 const onMobile = () => typeof MOBILE !== 'undefined' && MOBILE; // MOBILE vem de js/touch.js
 const optsPanel = () => !onMobile() ? '' : `<h4>Opções</h4><div class="opts">
