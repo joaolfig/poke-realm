@@ -2034,7 +2034,7 @@ function drawHUD(ox, oy) {
     let toM, mh = 160, big = false;
     if (dg) {
       const mm = dungeonMinimap(dg);
-      mh = mm.height;
+      mh = mm.height; mw = mm.width; mx = W - 12 - mw; // masmorra girada: o mapa fica em pé, encostado à direita
       ctx.globalAlpha = 0.9; ctx.drawImage(mm, mx, my); ctx.globalAlpha = 1;
       toM = (x, y) => [mx + (x - dg.ox) / TILE * 0.8, my + (y - dg.oy) / TILE * 0.8];
     } else if (MINIMAP && KNOWN && P) {

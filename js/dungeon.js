@@ -4,7 +4,8 @@
  * (x >= DG_BASE). O layout é gerado por semente, então host e clientes geram
  * a mesma masmorra recebendo só [id, tema, semente, zona].
  */
-const DG_BASE = 100000, DG_SPACING = 30000, DG_W = 200, DG_H = 70;
+// a grade de cada masmorra é 200x200 tiles: ela é gerada numa faixa de 200x70 (DG_GH) e depois espelhada e/ou girada
+const DG_BASE = 100000, DG_SPACING = 30000, DG_W = 200, DG_H = 200, DG_GH = 70;
 
 function mulberry32(a) {
   return function () {
@@ -47,7 +48,7 @@ function gymMini(e, gs) {
 const pick2 = (R, a) => a[Math.floor(R() * a.length)];
 // formatos de sala (tiram pedaços do retângulo)
 function shapeRoom(grid, x, y, w, h, shape) {
-  const off = (i, j) => { if (i > 0 && j > 0 && i < DG_W - 1 && j < DG_H - 1) grid[j * DG_W + i] = 0; };
+  const off = (i, j) => { if (i > 0 && j > 0 && i < DG_W - 1 && j < DG_GH - 1) grid[j * DG_W + i] = 0; };
   if (shape === 'oval') { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (((i + 0.5 - x - w / 2) / (w / 2)) ** 2 + ((j + 0.5 - y - h / 2) / (h / 2)) ** 2 > 1) off(i, j); }
   else if (shape === 'cruz') { const cw = Math.floor(w / 3.2), ch = Math.floor(h / 3.2); for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if ((i < x + cw || i >= x + w - cw) && (j < y + ch || j >= y + h - ch)) off(i, j); }
   else if (shape === 'poco') { const pw = Math.max(2, Math.floor(w / 5)), ph = Math.max(2, Math.floor(h / 5)), px = x + Math.floor(w / 2 - pw / 2), py = y + Math.floor(h / 2 - ph / 2) - ph - 1; for (let j = py; j < py + ph; j++) for (let i = px; i < px + pw; i++) off(i, j); for (let j = py + 2 * ph + 2; j < py + 3 * ph + 2; j++) for (let i = px; i < px + pw; i++) off(i, j); }
@@ -78,10 +79,28 @@ const DG_MODS = {
   escuro: '🌑 Escura: sem Flash você mal enxerga', frenesi: '💢 Frenesi: os Pokémon são mais rápidos e atacam mais',
   infestada: '🐛 Infestada: o dobro de Pokémon nas salas', rica: '💰 Rica: salas de tesouro extras',
 };
+/* Variação: cada masmorra sai espelhada na horizontal e/ou na vertical, e 40% delas giradas 90° (correm de cima para
+ * baixo em vez de da esquerda para a direita). Sai da semente, então é igual para todo o grupo. */
+function orientDungeon(seed, id, grid, rooms, side, chests, pz) {
+  const O = mulberry32((seed ^ 0x2545f491) >>> 0), fx = O() < 0.5, fy = O() < 0.5, tr = O() < 0.4, GW = DG_W, GH = DG_GH, ox = DG_BASE + id * DG_SPACING;
+  const at = (i, j) => { if (fx) i = GW - 1 - i; if (fy) j = GH - 1 - j; return tr ? i * DG_W + j : j * DG_W + i; }; // índice na grade final (girada: x e y trocam)
+  const g = new Uint8Array(DG_W * DG_H);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) if (grid[j * GW + i]) g[at(i, j)] = grid[j * GW + i];
+  for (const r of rooms.concat(side)) {
+    let { x, y, w, h } = r;
+    if (fx) x = GW - x - w; if (fy) y = GH - y - h;
+    if (tr) [x, y, w, h] = [y, x, h, w];
+    Object.assign(r, { x, y, w, h });
+  }
+  const pt = q => { let tx = (q.x - ox) / TILE, ty = q.y / TILE; if (fx) tx = GW - tx; if (fy) ty = GH - ty; if (tr) [tx, ty] = [ty, tx]; q.x = ox + tx * TILE; q.y = ty * TILE; };
+  chests.forEach(pt);
+  if (pz) { pz.pts.forEach(pt); pz.door = pz.door.map(k => at(k % GW, Math.floor(k / GW))); }
+  return { grid: g, gw: tr ? GH : GW, gh: tr ? GW : GH };
+}
 function genDungeon(id, theme, seed, zone, floor = 0) {
-  const R = mulberry32(seed), grid = new Uint8Array(DG_W * DG_H), rooms = [];
+  const R = mulberry32(seed), grid = new Uint8Array(DG_W * DG_GH), rooms = [];
   const carve = (x, y, w, h) => {
-    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i > 0 && j > 0 && i < DG_W - 1 && j < DG_H - 1) grid[j * DG_W + i] = 1;
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i > 0 && j > 0 && i < DG_W - 1 && j < DG_GH - 1) grid[j * DG_W + i] = 1;
   };
   let cx = 3;
   // torre: cada andar copia o formato de uma masmorra comum (mantém as cores escuras da torre); 2 a 3 salas de luta
@@ -97,7 +116,7 @@ function genDungeon(id, theme, seed, zone, floor = 0) {
   for (const kind of kinds) {
     const w = kind === 'start' ? 10 : kind === 'boss' ? 24 : gs ? 16 + Math.floor(R() * 4) : 14 + Math.floor(R() * 6);
     const h = kind === 'start' ? 10 : kind === 'boss' ? 22 : gs ? 15 + Math.floor(R() * 5) : 12 + Math.floor(R() * 6);
-    const y = clamp(Math.floor(DG_H / 2 - h / 2 + (R() - 0.5) * 16), 2, DG_H - h - 2);
+    const y = clamp(Math.floor(DG_GH / 2 - h / 2 + (R() - 0.5) * 16), 2, DG_GH - h - 2);
     const shape = kind === 'fight' ? pick2(R, ['ret', 'ret', 'oval', 'cruz', 'poco']) : kind === 'boss' ? pick2(R, ['ret', 'oval']) : 'ret';
     rooms.push({ x: cx, y, w, h, kind, state: 0, shape });
     carve(cx, y, w, h);
@@ -118,7 +137,7 @@ function genDungeon(id, theme, seed, zone, floor = 0) {
   for (let k = 0; k < nSide && fights.length; k++) {
     const r = fights[Math.floor(R() * fights.length)], up = R() < 0.5;
     const w = 9, h = 7, sx = (r.x + r.w / 2 - w / 2) | 0, sy = up ? r.y - h - 6 : r.y + r.h + 6;
-    if (sy < 2 || sy + h > DG_H - 2 || side.some(s => s.x === sx)) continue;
+    if (sy < 2 || sy + h > DG_GH - 2 || side.some(s => s.x === sx)) continue;
     side.push({ x: sx, y: sy, w, h, kind: 'tesouro', state: 0 });
     carve(sx, sy, w, h);
     const mx = (r.x + r.w / 2) | 0;
@@ -130,7 +149,7 @@ function genDungeon(id, theme, seed, zone, floor = 0) {
   // poça arredondada (borda irregular) de raio rx x ry tiles
   const puddle = (cx, cy, rx, ry) => {
     for (let j = Math.floor(cy - ry); j <= cy + ry; j++) for (let i = Math.floor(cx - rx); i <= cx + rx; i++) {
-      if (i < 1 || j < 1 || i >= DG_W - 1 || j >= DG_H - 1) continue;
+      if (i < 1 || j < 1 || i >= DG_W - 1 || j >= DG_GH - 1) continue;
       const q = ((i + 0.5 - cx) / rx) ** 2 + ((j + 0.5 - cy) / ry) ** 2;
       if (q < 0.75 + R() * 0.5 && grid[j * DG_W + i] === 1) grid[j * DG_W + i] = 2;
     }
@@ -186,7 +205,8 @@ function genDungeon(id, theme, seed, zone, floor = 0) {
     } else for (const c of door) grid[c] = 1;
   }
   const roster = floor ? towerRoster(seed, floor) : null;
-  return { id, theme, seed, zone, grid, rooms, side, chests, mod, hz, floor, mods, pz, tsub, roster, wx: mods.includes('chuva') ? 'chuva' : mods.includes('areia') ? 'areia' : '', ox: DG_BASE + id * DG_SPACING, oy: 0, done: false, doneT: 0, emptyT: 0, ent: { x: 0, y: 0 }, bossId: 0, mini: null };
+  const o = orientDungeon(seed, id, grid, rooms, side, chests, pz);
+  return { id, theme, seed, zone, grid: o.grid, gw: o.gw, gh: o.gh, rooms, side, chests, mod, hz, floor, mods, pz, tsub, roster, wx: mods.includes('chuva') ? 'chuva' : mods.includes('areia') ? 'areia' : '', ox: DG_BASE + id * DG_SPACING, oy: 0, done: false, doneT: 0, emptyT: 0, ent: { x: 0, y: 0 }, bossId: 0, mini: null };
 }
 
 function walkable(x, y) {
@@ -494,11 +514,11 @@ function drawPortals(ox, oy) {
 function dungeonMinimap(dg) {
   if (!dg.mini) {
     const c = document.createElement('canvas');
-    c.width = 160; c.height = Math.ceil(DG_H * 0.8);
+    c.width = Math.ceil(dg.gw * 0.8); c.height = Math.ceil(dg.gh * 0.8);
     const x = c.getContext('2d');
     x.fillStyle = '#0b0816'; x.fillRect(0, 0, c.width, c.height);
     x.fillStyle = THEMES[dg.theme].accent;
-    for (let ty = 0; ty < DG_H; ty++) for (let tx = 0; tx < DG_W; tx++) if (dg.grid[ty * DG_W + tx]) x.fillRect(tx * 0.8, ty * 0.8, 1, 1);
+    for (let ty = 0; ty < dg.gh; ty++) for (let tx = 0; tx < dg.gw; tx++) if (dg.grid[ty * DG_W + tx]) x.fillRect(tx * 0.8, ty * 0.8, 1, 1);
     dg.mini = c;
   }
   return dg.mini;
