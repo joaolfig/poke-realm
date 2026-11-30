@@ -367,7 +367,7 @@ function hostOnKill(e) {
   if (tdg && tdg.mods && tdg.mods.includes('explosivos')) for (let k = 0; k < 8; k++) eShot(e, k * Math.PI / 4, 170);
   if (e.kind === 3 && e.dg) {
     const dg = G.dungeons.get(e.dg);
-    if (dg) dgFinish(dg);
+    if (dg && !dg.floor) dgFinish(dg); // na torre o guardião não abre saída: a escada aparece quando o andar fica limpo (e o [R] já leva de volta)
   } else if (!e.dg && !inDungeonArea(e.x) && (e.kind === 1 || (e.kind === 0 && Math.random() < 0.008))) {
     createDungeon(e.x, e.y, e.type, e.zone);
   }
