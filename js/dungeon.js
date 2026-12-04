@@ -671,6 +671,7 @@ const TKO_DUR = 4.2, TKO_WARP = 2.9; // duração total e momento em que (com a 
 function towerFall(P, dg, src) {
   if (G.towerKO) return;
   P.hp = 1; P.dodgeT = TKO_DUR + 1; P.pstT = 0; P.dash = null; P.moving = false; mouse.down = false;
+  towerStrip(P);
   G.towerKO = { t: 0, floor: dg.floor, src, best: towerBest(P), run: G.towerRun || 0, x: P.x, y: P.y };
   G.shake = Math.min(14, (G.shake || 0) + 10);
   burst(P.x, P.y, '#a78bfa', 50); burst(P.x, P.y, '#ef4444', 30);
@@ -680,6 +681,15 @@ function towerFall(P, dg, src) {
   for (const q of Object.values(P.quests || {})) if (q && q.k === 'tSeguidos' && !q.done && q.have) { q.have = 0; q.reset = 1; }
   emitEvent({ t: 'chat', sys: 1, text: `🗼 ${P.name} caiu no andar ${dg.floor} da Torre Infinita (${src}).` });
   G.dirty = true;
+}
+// como numa morte de verdade: desfaz a transformação (Forma Selvagem, Ditto, Ilusão, vampiro/lobisomem até a próxima
+// noite) e corta todo especial ativo (Mega, Dynamax, escudos, invisibilidade, bênçãos e acelerações)
+function towerStrip(P) {
+  if (P.wildT > 0) { P.wildT = 0; P.illuT = 0; P.dittoKey = null; P.dittoPid = 0; P.dittoType = null; if (P.cls === 'druida') P.abilCd = abilCd(P); }
+  if (P.lform) P.lform = null;
+  if (P.lin) { P.nightRoll = false; P.transK = 0; } // a fera só volta na próxima noite
+  P.megaT = 0; P.dynaT = 0; P.tempTypeT = 0; P.seloT = 0; P.ritmoT = 0; P.ferasT = 0; P.hasteT = 0; P.auraT = 0; P.graceT = 0;
+  P.shield = 0; P.shieldT = 0; P.invis = 0; P.nextCrit = false;
 }
 function towerKOTick(P, dt) {
   const k = G.towerKO;
