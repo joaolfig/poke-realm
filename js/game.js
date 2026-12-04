@@ -1192,6 +1192,7 @@ function heroLabel(P) {
 
 function playerDie(src) {
   const P = G.P;
+  if (G.towerKO) { P.hp = 1; return; } // já caindo na torre
   if (P.pvp || inArena(P.x, P.y)) return pvpLeave(true, src); // na arena ninguém morre de verdade
   heroAvoid = { cls: [P.cls], race: [P.race], type: [P.ptype] }; // o próximo herói sorteado vem diferente
   const tdg = inDungeonArea(P.x) && dungeonAt(P.x);
@@ -1227,6 +1228,7 @@ function areaName(x, y) {
 
 function updatePlayer(dt) {
   const P = G.P;
+  if (G.towerKO) return towerKOTick(P, dt); // caiu na torre: a cena da queda segura o herói
   const mx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0);
   const my = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0);
   const inDg = inDungeonArea(P.x);
@@ -1822,6 +1824,7 @@ function render() {
   ctx.globalAlpha = 1;
 
   drawHUD(ox, oy);
+  drawTowerKO(ox, oy);
 }
 
 function drawEnemy(e, ox, oy) {
@@ -2340,6 +2343,7 @@ window.addEventListener('keydown', ev => {
     return;
   }
   if (typing()) return;
+  if (G && G.towerKO && ev.code !== 'Escape') return; // durante a queda na torre o herói não age
   if (state !== 'play' || !G || !G.P) { if (ev.code === 'KeyN') $('menu-err').textContent = cycleSound(); return; }
   K[ev.code] = true;
   const P = G.P;

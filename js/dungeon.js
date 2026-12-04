@@ -648,7 +648,8 @@ function towerStart(f, x, y) {
 function towerEnter(P, dg, fromOut) {
   P.towerR = P.towerR || {};
   // contratos do Cronista: conta o andar novo quando você chega pela escada do anterior
-  if (!fromOut && dg.floor === (G.towerLast || 0) + 1) { questProgress('tAndares'); questProgress('tSeguidos'); }
+  if (fromOut) G.towerRun = 0;
+  if (!fromOut && dg.floor === (G.towerLast || 0) + 1) { G.towerRun = (G.towerRun || 0) + 1; questProgress('tAndares'); questProgress('tSeguidos'); }
   G.towerLast = dg.floor;
   const best = towerBest(P);
   const names = (dg.mods || []).map(m => TOWER_MODS[m]).join(' · ');
@@ -664,17 +665,63 @@ function towerCheckpoint(P, f) {
   P.towerCk = P.towerCk || {};
   if (f > towerCk(P)) { P.towerCk[REGION_ID] = f; G.toasts.push({ text: `🗼 Checkpoint! Agora você pode começar a Torre no andar ${f + 1}.`, color: '#fde047', t: 5 }); saveGame(); }
 }
-// morrer na torre não apaga o personagem
+// morrer na torre não apaga o personagem, mas tem uma cena: o herói tomba, a tela escurece com o resumo da queda
+// (andar, quem derrubou, recorde, quantos andares subiu nesta escalada) e só então ele acorda na cidade
+const TKO_DUR = 4.2, TKO_WARP = 2.9; // duração total e momento em que (com a tela escura) ele volta para a cidade
 function towerFall(P, dg, src) {
-  burst(P.x, P.y, '#a78bfa', 40);
-  const t = TOWNS[1] || TOWNS[0];
-  P.x = t.x + rand(-40, 40); P.y = t.y + rand(60, 90); G.cam.x = P.x; G.cam.y = P.y;
-  P.hp = maxHP(P); P.pstT = 0;
-  G.towerLast = 0;
-  for (const q of Object.values(P.quests || {})) if (q && q.k === 'tSeguidos' && !q.done && q.have) { q.have = 0; G.toasts.push({ text: '🪶 A sequência de andares sem cair recomeçou do zero.', color: '#fca5a5', t: 4 }); }
-  G.toasts.push({ text: `🗼 Você caiu no andar ${dg.floor} (${src}). Recorde: andar ${towerBest(P)}. Nada foi perdido.`, color: '#c4b5fd', t: 6, big: 1 });
-  emitEvent({ t: 'chat', sys: 1, text: `🗼 ${P.name} caiu no andar ${dg.floor} da Torre Infinita.` });
+  if (G.towerKO) return;
+  P.hp = 1; P.dodgeT = TKO_DUR + 1; P.pstT = 0; P.dash = null; P.moving = false; mouse.down = false;
+  G.towerKO = { t: 0, floor: dg.floor, src, best: towerBest(P), run: G.towerRun || 0, x: P.x, y: P.y };
+  G.shake = Math.min(14, (G.shake || 0) + 10);
+  burst(P.x, P.y, '#a78bfa', 50); burst(P.x, P.y, '#ef4444', 30);
+  emitEvent({ t: 'fx', x: Math.round(P.x), y: Math.round(P.y), r: 160, color: '#a78bfa' }); // o grupo vê o clarão onde ele caiu
+  sfx('die');
+  G.towerLast = 0; G.towerRun = 0;
+  for (const q of Object.values(P.quests || {})) if (q && q.k === 'tSeguidos' && !q.done && q.have) { q.have = 0; q.reset = 1; }
+  emitEvent({ t: 'chat', sys: 1, text: `🗼 ${P.name} caiu no andar ${dg.floor} da Torre Infinita (${src}).` });
   G.dirty = true;
+}
+function towerKOTick(P, dt) {
+  const k = G.towerKO;
+  k.t += dt;
+  P.moving = false; P.hp = Math.max(1, P.hp);
+  if (!k.warped && k.t >= TKO_WARP) {
+    k.warped = true;
+    const t = TOWNS[1] || TOWNS[0];
+    P.x = t.x + rand(-40, 40); P.y = t.y + rand(60, 90); G.cam.x = P.x; G.cam.y = P.y;
+    P.hp = maxHP(P); P.pstT = 0;
+    if (Object.values(P.quests || {}).some(q => q && q.reset)) { for (const q of Object.values(P.quests)) if (q) delete q.reset; G.toasts.push({ text: '🪶 A sequência de andares sem cair recomeçou do zero.', color: '#fca5a5', t: 4 }); }
+  }
+  if (k.t >= TKO_DUR) { G.towerKO = null; P.dodgeT = 1.5; G.toasts.push({ text: '🗼 Você acordou na cidade. Nada foi perdido; o Guardião da Torre te leva de volta quando quiser.', color: '#c4b5fd', t: 5 }); }
+}
+// a cena por cima de tudo: clarão, vinheta roxa que fecha a tela, o texto da queda e o clarear já na cidade
+function drawTowerKO(ox, oy) {
+  const k = G.towerKO;
+  if (!k) return;
+  const t = k.t, ease = v => v * v * (3 - 2 * v);
+  if (!k.warped) {
+    // o herói tomba: um vulto roxo sobe de onde ele caiu
+    const x = k.x + ox, y = k.y + oy, f = clamp(t / 1.2, 0, 1);
+    ctx.globalAlpha = 0.6 * (1 - f); ctx.fillStyle = '#c4b5fd';
+    ctx.beginPath(); ctx.ellipse(x, y - 40 * f, 10 + 8 * f, 18 + 10 * f, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  if (t < 0.25) { ctx.fillStyle = `rgba(239,68,68,${0.45 * (1 - t / 0.25)})`; ctx.fillRect(0, 0, W, H); } // clarão vermelho do golpe
+  // escurece até a troca de lugar e clareia depois
+  const dark = t < TKO_WARP ? ease(clamp((t - 0.2) / 1.1, 0, 1)) : 1 - ease(clamp((t - TKO_WARP) / (TKO_DUR - TKO_WARP), 0, 1));
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.1, W / 2, H / 2, Math.max(W, H) * 0.7);
+  g.addColorStop(0, `rgba(20,6,38,${0.75 * dark})`); g.addColorStop(1, `rgba(5,0,12,${0.97 * dark})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const ta = t < TKO_WARP ? clamp((t - 0.6) / 0.5, 0, 1) : clamp(1 - (t - TKO_WARP) / 0.6, 0, 1); // o texto entra e sai antes da tela clarear
+  if (ta <= 0) return;
+  ctx.globalAlpha = ta; ctx.textAlign = 'center';
+  const cy = H / 2 - 40 - (1 - ta) * 12;
+  ctx.font = 'bold 44px Tiny5, system-ui'; ctx.fillStyle = '#000'; ctx.fillText('VOCÊ CAIU', W / 2 + 3, cy + 3); ctx.fillStyle = '#c4b5fd'; ctx.fillText('VOCÊ CAIU', W / 2, cy);
+  ctx.font = '600 18px "Barlow Semi Condensed", system-ui'; ctx.fillStyle = '#e9d5ff';
+  ctx.fillText(`Andar ${k.floor} da Torre Infinita · derrotado por ${k.src}`, W / 2, cy + 38);
+  ctx.font = '15px "Barlow Semi Condensed", system-ui'; ctx.fillStyle = '#a78bfa';
+  ctx.fillText(`Recorde: andar ${Math.max(k.best, k.floor)}${k.run ? ` · nesta escalada você subiu ${k.run} andar${k.run > 1 ? 'es' : ''}` : ''}`, W / 2, cy + 64);
+  ctx.fillStyle = '#94a3b8'; ctx.fillText('Nada foi perdido. O Guardião da Torre te leva de volta para a cidade...', W / 2, cy + 88);
+  ctx.globalAlpha = 1;
 }
 function renderTowerNPC(P) {
   if (!storyOver(P)) return `<p class="fala">"A Torre Infinita só se abre para quem venceu a história de ${REGION.nome}. Volte quando for campeão."</p>`;

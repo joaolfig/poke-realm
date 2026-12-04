@@ -12,7 +12,7 @@ const NPCS = [
   { id: 'grupo', nome: 'Mural de Grupo', icon: '📌', x: 178, y: -6, spr: { h: '#78350f', b: '#a16207', d: '#451a03' }, fala: '' }, // mural de madeira (desenhado à parte)
   { id: 'templo', nome: 'Sacerdotisa Aurora', icon: '⛪', x: -150, y: 30, t2: 1, spr: { h: '#fde68a', b: '#f8fafc', d: '#ca8a04' }, fala: '' },
   { id: 'fossil', nome: 'Cientista de Fósseis', icon: '🦴', x: -205, y: -24, t2: 1, show: () => regionFossils().length > 0, spr: { h: '#9ca3af', b: '#f8fafc', d: '#0e7490' }, fala: '' },
-  { id: 'cronista', nome: 'Cronista da Torre', icon: '🪶', x: 95, y: 25, t2: 1, show: P => storyOver(P), spr: { h: '#cbd5e1', b: '#7c3aed', d: '#fde047' }, fala: 'Escrevo a história de quem sobe a Torre Infinita. Me traga feitos dignos de registro e eu pago bem por eles.' },
+  { id: 'cronista', nome: 'Cronista da Torre', icon: '🪶', x: 95, y: 25, t2: 1, spr: { h: '#cbd5e1', b: '#7c3aed', d: '#fde047' }, fala: 'Escrevo a história de quem sobe a Torre Infinita. Me traga feitos dignos de registro e eu pago bem por eles.' },
   { id: 'gundo', nome: 'Gundo Buscapedra', icon: '⛏️', x: -60, y: 205, t2: 1, spr: { h: '#b45309', b: '#7c2d12', d: '#451a03' }, fala: '' },
 ];
 const NPC_SPR = {};
@@ -181,7 +181,8 @@ function renderNPC() {
   } else if (n.id === 'guilda') {
     body += renderContracts(P, 'guilda');
   }
-  if (n.id !== 'guilda' && n.id !== 'dex' && QGIVERS[n.id]) body += renderContracts(P, n.id);
+  if (n.id === 'cronista' && !storyOver(P)) body += `<p class="fala">"Minha crônica só começa quando a sua história em ${REGION.nome} terminar. Vença a jornada e a Torre Infinita se abre; aí volte aqui."</p>`;
+  else if (n.id !== 'guilda' && n.id !== 'dex' && QGIVERS[n.id]) body += renderContracts(P, n.id);
   body = renderIL(n, P) + body; // etapa da história sempre no topo
   $('npc').innerHTML = `<div class="npc-head"><span>${n.icon} <b>${n.nome}</b></span><span>🪙 ${P.gold}</span><button data-act="close" title="Fechar (Esc)">✕</button></div><div class="npc-body">${body}</div>`;
   npcLayout($('npc').lastElementChild);
