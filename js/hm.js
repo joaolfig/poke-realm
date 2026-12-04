@@ -537,8 +537,8 @@ function petPerk(pid, lvl) {
   return ab ? `🌀 ${ab.nome}: pode ${[].concat(ab.st).map(s => STATUS[s].txt).join(' ou ')}` : '';
 }
 /* ---------- Ficha do companheiro (tooltip): curta, uma linha para cada coisa ---------- */
-function petTip(P, i) {
-  const pt = P.pets[i];
+function petTip(P, i) { // i = posição na equipe ou o próprio Pokémon (o PC usa)
+  const pt = typeof i === 'object' ? i : P.pets[i];
   if (!pt) return '';
   const p = POKE[pt.pid], ev = evoLevel(pt.pid), pow = petPower(pt), heal = petHeal(P, pt), perk = petPerk(pt.pid, pt.lvl);
   const evt = ev === undefined ? '' : ev ? `🧬 Evolui no Nv ${ev}` : stoneOpts(pt.pid).length ? '🧬 Evolui com cristal' : '🧬 Forma final';

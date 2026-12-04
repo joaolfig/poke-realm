@@ -82,9 +82,22 @@
   #tlog { position: fixed; z-index: 7; left: 12px; top: 60px; width: min(520px, 60vw); max-height: 70vh; overflow-y: auto; background: var(--panel); border: 3px solid #000; box-shadow: 0 0 0 1px var(--line-hi), 0 10px 40px rgba(0,0,0,.6); padding: 8px 10px; }
   .tlrow { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14px; } .tlrow i { width: 7px; height: 7px; margin-top: 6px; flex: none; } .tlrow span { flex: 1; } .tlrow em { color: var(--faint); font-style: normal; font-size: 12px; }
   #pcwin { position: fixed; z-index: 7; left: calc((100vw - 284px) / 2); top: 50%; transform: translate(-50%, -50%); width: min(760px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--panel); border: 3px solid #000; box-shadow: 0 0 0 1px var(--line-hi), 0 10px 40px rgba(0,0,0,.6); padding: 10px 12px; }
-  .pcteam { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; } .pcgrid { min-height: 120px; }
+  .pcteam { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; } .pcgrid { min-height: 120px; align-content: start; }
   .pccard { cursor: pointer; } .pccard:hover { box-shadow: 0 0 0 1px var(--line-hi); } .pccard.sel { box-shadow: 0 0 0 2px var(--gold); background: linear-gradient(#2a2412, var(--well)); }
   .pcempty { border-style: dashed; opacity: .5; min-height: 70px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .pccard small { display: block; font: 600 9px var(--px); color: var(--faint); margin-top: 2px; }
+  .pccard .fav { position: absolute; top: 1px; right: 4px; color: var(--gold); font-size: 11px; }
+  .pccard.out { box-shadow: 0 0 0 2px var(--green); } .pccard.out.sel { box-shadow: 0 0 0 2px var(--gold); }
+  .pccard.drop, .pcempty.drop, .pcgrid.drop { outline: 2px dashed var(--gold); outline-offset: -2px; }
+  .pcdet { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 8px 0 2px; padding: 6px 8px; min-height: 132px; background: var(--well); border: 2px solid #000; box-shadow: 0 0 0 1px var(--line); font-size: 13px; }
+  .pcdetb { flex: 1; min-width: 0; } .pcdetb > div > div { margin: 1px 0; } .pcdetb .tip-h { font: 600 15px var(--px); }
+  .pcsheet { display: flex; gap: 8px; align-items: flex-start; flex: 1; min-width: 0; } .pcsheet img { width: 64px; height: 56px; object-fit: contain; image-rendering: pixelated; flex: none; }
+  .pccmp { display: flex; align-items: center; gap: 8px; } .pcarrow { font-size: 22px; color: var(--gold); }
+  .pcbtns { display: flex; flex-direction: column; gap: 4px; flex: none; } .pcmove { display: flex; gap: 4px; } .pcmove button { flex: 1; }
+  button.bad { background: #7a2a1c; box-shadow: inset 0 2px 0 rgba(255,255,255,.15), inset 0 -3px 0 rgba(0,0,0,.35), 0 0 0 1px var(--red); }
+  .pctools { display: flex; gap: 5px; align-items: center; } .pctools input[type=text] { flex: 1; min-width: 0; padding: 5px 8px; font-size: 14px; }
+  .pctools select { background: var(--well); border: 2px solid #000; box-shadow: 0 0 0 1px var(--line-hi); color: var(--text); padding: 5px 4px; font: 600 13px var(--px); }
+  body.mobile .pcteam { grid-template-columns: repeat(3, 1fr); } body.mobile .pcdet { min-height: 0; } body.mobile .pcdet, body.mobile .pccmp { flex-direction: column; align-items: stretch; } body.mobile .pcbtns { flex-direction: row; flex-wrap: wrap; } body.mobile .pctools { flex-wrap: wrap; }
   .pcact { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 6px 8px; background: var(--well); border: 2px solid #000; box-shadow: 0 0 0 1px var(--line); font-size: 13px; }
   #dex { position: fixed; z-index: 7; left: calc((100vw - 284px) / 2); top: 50%; transform: translate(-50%, -50%); width: min(860px, 94vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--panel); border: 3px solid #000; box-shadow: 0 0 0 1px var(--line-hi), 0 10px 40px rgba(0,0,0,.6); padding: 10px 12px; }
   .dexhead { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; box-shadow: 0 1px 0 var(--line); padding-bottom: 6px; }
@@ -501,27 +514,27 @@
 
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <!-- ?v=N: aumente a cada atualização para o navegador não misturar arquivos novos com antigos do cache -->
-<script src="js/pokedex.js?v=394"></script>
-<script src="js/data.js?v=394"></script>
-<script src="js/rules.js?v=394"></script>
-<script src="js/items.js?v=394"></script>
-<script src="js/dungeon.js?v=394"></script>
-<script src="js/net.js?v=394"></script>
-<script src="js/map.js?v=394"></script>
-<script src="js/world.js?v=394"></script>
-<script src="js/story.js?v=394"></script>
-<script src="js/hm.js?v=394"></script>
-<script src="js/allies.js?v=394"></script>
-<script src="js/extras.js?v=394"></script>
-<script src="js/town.js?v=394"></script>
-<script src="js/geo.js?v=394"></script>
-<script src="js/regions.js?v=394"></script>
-<script src="js/audio.js?v=394"></script>
-<script src="js/pad.js?v=394"></script>
-<script src="js/pvp.js?v=394"></script>
-<script src="js/sigs.js?v=394"></script>
-<script src="js/pmd.js?v=394"></script>
-<script src="js/game.js?v=394"></script>
-<script src="js/touch.js?v=394"></script>
+<script src="js/pokedex.js?v=395"></script>
+<script src="js/data.js?v=395"></script>
+<script src="js/rules.js?v=395"></script>
+<script src="js/items.js?v=395"></script>
+<script src="js/dungeon.js?v=395"></script>
+<script src="js/net.js?v=395"></script>
+<script src="js/map.js?v=395"></script>
+<script src="js/world.js?v=395"></script>
+<script src="js/story.js?v=395"></script>
+<script src="js/hm.js?v=395"></script>
+<script src="js/allies.js?v=395"></script>
+<script src="js/extras.js?v=395"></script>
+<script src="js/town.js?v=395"></script>
+<script src="js/geo.js?v=395"></script>
+<script src="js/regions.js?v=395"></script>
+<script src="js/audio.js?v=395"></script>
+<script src="js/pad.js?v=395"></script>
+<script src="js/pvp.js?v=395"></script>
+<script src="js/sigs.js?v=395"></script>
+<script src="js/pmd.js?v=395"></script>
+<script src="js/game.js?v=395"></script>
+<script src="js/touch.js?v=395"></script>
 </body>
 </html>

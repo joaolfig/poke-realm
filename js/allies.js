@@ -766,52 +766,172 @@ function teamEdit(P, fn) {
   P.petIdx = P.petAct.length ? P.petAct[0] : -1;
   G.dirty = true; saveGame();
 }
-// janela do PC (mesmo visual da Pokédex): clique num cartão para selecionar; com um da equipe e um do PC, troca
+// janela do PC: a equipe em cima, a ficha de quem está selecionado no meio e o PC embaixo, com busca, filtro de tipo e ordem.
+// Clique seleciona (um da equipe + um do PC = troca; dois da equipe = trocam de lugar). Duplo clique ou arrastar leva direto
+// de um lado para o outro. Favoritos (★) ficam sempre no começo do PC. Passar o mouse mostra a ficha (dano, cura, traço...).
+const PC_SORT = { chegada: 'Chegada', nivel: 'Nível', poder: 'Poder', nome: 'Nome', dex: 'Nº Pokédex', tipo: 'Tipo' };
+const monTypes = m => (POKE[m.pid] ? POKE[m.pid].types : [m.type]);
 function openPC(n) {
-  G.pcRef = n; G.pcSelT = -1; G.pcSelB = -1;
+  G.pcRef = n; G.pcSelT = -1; G.pcSelB = -1; G.pcRel = -1;
+  G.pcView = G.pcView || { q: '', ty: '', sort: 'chegada', desc: true };
   $('pcwin').classList.remove('hidden');
   renderPCWin();
   const P = G.P;
   loadPokedex([...P.pets, ...(P.box || [])].map(m => m.pid)).then(() => { if (!$('pcwin').classList.contains('hidden')) renderPCWin(); });
   sfx('open');
 }
-function closePC() { $('pcwin').classList.add('hidden'); G.pcRef = null; }
-function pcCard(m, attr, sel) {
+function closePC() { $('pcwin').classList.add('hidden'); $('ptip').classList.add('hidden'); G.pcRef = null; }
+function pcCard(m, attr, sel, out) {
   if (!m) return `<div class="dexc pcempty" ${attr}><span>vaga livre</span></div>`;
-  const p = POKE[m.pid], ty = (p ? p.types : [m.type]).map(t => `<i class="dt" style="background:${TYPE_COLORS[t]}"></i>`).join('');
-  return `<div class="dexc pccard ${sel ? 'sel' : ''}" ${attr} title="${esc(m.name)} · Nv ${m.lvl}"><em>Nv ${m.lvl}</em>
-    <img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt=""><span>${esc(m.name)}</span><div class="dts">${ty}</div></div>`;
+  const ty = monTypes(m).map(t => `<i class="dt" style="background:${TYPE_COLORS[t]}"></i>`).join(''), pw = petPower(m);
+  return `<div class="dexc pccard ${sel ? 'sel' : ''} ${out ? 'out' : ''}" ${attr} draggable="true"><em>Nv ${m.lvl}</em>${m.fav ? '<b class="fav">★</b>' : ''}
+    <img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt="" draggable="false"><span>${esc(m.name)}</span><div class="dts">${ty}</div><small>${pw ? `⚔ ${pw}/s` : 'não ataca'}</small></div>`;
+}
+// lista do PC já filtrada e ordenada; cada item guarda o índice real em P.box
+function pcView(P) {
+  const v = G.pcView, q = v.q.trim().toLowerCase();
+  const key = { chegada: o => o.i, nivel: o => o.m.lvl, poder: o => petPower(o.m), nome: o => o.m.name, dex: o => o.m.pid, tipo: o => TYPE_PT[monTypes(o.m)[0]] || '' }[v.sort];
+  return P.box.map((m, i) => ({ m, i })).filter(o => (!q || o.m.name.toLowerCase().includes(q)) && (!v.ty || monTypes(o.m).includes(v.ty)))
+    .sort((a, b) => { const x = key(a), y = key(b), c = typeof x === 'string' ? x.localeCompare(y) : x - y; return (b.m.fav ? 1 : 0) - (a.m.fav ? 1 : 0) || (v.desc ? -c : c) || a.i - b.i; });
 }
 function renderPCWin() {
   const P = G.P; if (!P) return;
   P.box = P.box || [];
-  const cap = petCap(P), tS = G.pcSelT, bS = G.pcSelB, full = P.pets.length >= cap;
-  const team = Array.from({ length: cap }, (_, i) => pcCard(P.pets[i], `data-pct="${i}"`, tS === i)).join('');
-  const box = P.box.map((m, i) => pcCard(m, `data-pcb="${i}"`, bS === i)).join('');
-  const tm = P.pets[tS], bm = P.box[bS];
-  let hint = 'Clique num Pokémon da equipe ou do PC para escolher.';
-  let btns = '';
-  if (tm && bm) { hint = `Trocar <b>${esc(tm.name)}</b> (equipe) por <b>${esc(bm.name)}</b> (PC)?`; btns = '<button data-pca="trocar" class="good">⇄ Trocar</button>'; }
-  else if (tm) { hint = `<b>${esc(tm.name)}</b> selecionado. Escolha alguém do PC para trocar, ou guarde no PC.`; btns = `<button data-pca="guardar" ${P.pets.length <= 1 ? 'disabled title="Fique com pelo menos um"' : ''}>⬇ Guardar no PC</button>`; }
-  else if (bm) { hint = full ? `<b>${esc(bm.name)}</b> selecionado. A equipe está cheia: escolha quem sai.` : `<b>${esc(bm.name)}</b> selecionado.`; btns = full ? '' : '<button data-pca="pegar" class="good">⬆ Levar para a equipe</button>'; }
-  $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento</span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
-    <h4>Equipe ${P.pets.length}/${cap}</h4><div class="pcteam">${team}</div>
-    <div class="pcact"><span>${hint}</span><span>${btns}</span></div>
-    <h4>PC · ${P.box.length} Pokémon</h4>
-    <div class="dexgrid pcgrid">${box || '<div class="small">O PC está vazio. Quando a equipe estiver cheia, os Pokémon capturados vêm para cá.</div>'}</div>`;
+  const v = G.pcView;
+  if (!$('pcgrid')) {
+    $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento</span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
+      <h4 id="pcteamh"></h4><div class="pcteam" id="pcteam"></div>
+      <div class="pcdet" id="pcdet"></div>
+      <h4 id="pcboxh"></h4>
+      <div class="pctools"><input type="text" id="pcq" placeholder="🔎 Buscar pelo nome" autocomplete="off"><select id="pcty"></select><select id="pcsort" title="Ordenar por">${Object.entries(PC_SORT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button data-pca="dir" id="pcdir"></button></div>
+      <div class="dexgrid pcgrid" id="pcgrid"></div>`;
+    $('pcq').addEventListener('input', ev => { G.pcView.q = ev.target.value; renderPCGrid(); });
+    $('pcq').addEventListener('keydown', ev => { if (ev.key === 'Escape') ev.target.blur(); });
+    $('pcty').addEventListener('change', ev => { G.pcView.ty = ev.target.value; renderPCGrid(); });
+    $('pcsort').addEventListener('change', ev => { const s = ev.target.value; G.pcView.sort = s; G.pcView.desc = !['nome', 'dex', 'tipo'].includes(s); renderPCGrid(); });
+    $('pcwin').addEventListener('mouseover', ev => pcHover(ev.target));
+    $('pcwin').addEventListener('mouseleave', () => $('ptip').classList.add('hidden'));
+  }
+  if (document.activeElement !== $('pcq')) $('pcq').value = v.q;
+  $('pcsort').value = v.sort;
+  const cap = petCap(P), tS = G.pcSelT;
+  $('pcteamh').innerHTML = `Equipe ${P.pets.length}/${cap} <span class="small">· borda verde = em campo</span>`;
+  $('pcteam').innerHTML = Array.from({ length: cap }, (_, i) => pcCard(P.pets[i], `data-pct="${i}"`, tS === i, P.petAct.includes(i))).join('');
+  renderPCDet(P);
+  renderPCGrid();
+  $('ptip').classList.add('hidden');
+}
+function renderPCGrid() {
+  const P = G.P, v = G.pcView, list = pcView(P);
+  const tys = {}; for (const m of P.box) for (const t of monTypes(m)) tys[t] = (tys[t] || 0) + 1;
+  if (v.ty && !tys[v.ty]) v.ty = '';
+  $('pcty').innerHTML = '<option value="">Todos os tipos</option>' + Object.keys(tys).sort((a, b) => (TYPE_PT[a] || a).localeCompare(TYPE_PT[b] || b)).map(t => `<option value="${t}">${TYPE_PT[t] || t} (${tys[t]})</option>`).join('');
+  $('pcty').value = v.ty;
+  $('pcdir').textContent = v.desc ? '↓' : '↑'; $('pcdir').title = v.desc ? 'Do maior para o menor (clique para inverter)' : 'Do menor para o maior (clique para inverter)';
+  $('pcboxh').textContent = `PC · ${P.box.length} Pokémon${list.length < P.box.length ? ` (mostrando ${list.length})` : ''}`;
+  $('pcgrid').innerHTML = list.map(o => pcCard(o.m, `data-pcb="${o.i}"`, G.pcSelB === o.i)).join('') ||
+    `<div class="small">${P.box.length ? 'Nenhum Pokémon do PC combina com a busca.' : 'O PC está vazio. Quando a equipe estiver cheia, os Pokémon capturados vêm para cá.'}</div>`;
+}
+function renderPCDet(P) {
+  const full = P.pets.length >= petCap(P), tm = P.pets[G.pcSelT], bm = P.box[G.pcSelB];
+  const sheet = (m, where) => `<div class="pcsheet"><img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt=""><div><div class="small">${where}</div>${petTip(P, m)}</div></div>`;
+  let body, btns = '';
+  if (tm && bm) {
+    body = `<div class="pccmp">${sheet(tm, 'Sai da equipe')}<b class="pcarrow">⇄</b>${sheet(bm, 'Entra na equipe')}</div>`;
+    btns = '<button data-pca="trocar" class="good">⇄ Trocar</button>';
+  } else if (tm) {
+    body = sheet(tm, `Equipe · posição ${G.pcSelT + 1}${P.petAct.includes(G.pcSelT) ? ' · em campo' : ''}`);
+    btns = `<button data-pca="guardar" ${P.pets.length <= 1 ? 'disabled title="Fique com pelo menos um"' : ''}>⬇ Guardar no PC</button>
+      <span class="pcmove"><button data-pca="esq" ${G.pcSelT <= 0 ? 'disabled' : ''} title="Mover para a esquerda">◀</button><button data-pca="dir2" ${G.pcSelT >= P.pets.length - 1 ? 'disabled' : ''} title="Mover para a direita">▶</button></span>
+      <button data-pca="fav">${tm.fav ? '☆ Tirar dos favoritos' : '★ Favorito'}</button>`;
+  } else if (bm) {
+    body = sheet(bm, full ? 'No PC · a equipe está cheia: clique em quem sai' : 'No PC');
+    btns = `${full ? '' : '<button data-pca="pegar" class="good">⬆ Levar para a equipe</button>'}
+      <button data-pca="fav">${bm.fav ? '☆ Tirar dos favoritos' : '★ Favorito'}</button>
+      <button data-pca="soltar" class="${G.pcRel === G.pcSelB ? 'bad' : ''}" title="Devolver à natureza (continua registrado na Pokédex)">${G.pcRel === G.pcSelB ? '⚠ Confirmar: soltar para sempre' : '🍃 Soltar'}</button>`;
+  } else body = `<span class="small">Clique num Pokémon para ver a ficha. Um da equipe + um do PC = troca; dois da equipe = trocam de lugar.${document.body.classList.contains('mobile') ? '' : '<br>Duplo clique leva direto de um lado para o outro, ou arraste o cartão.'} Favoritos (★) ficam sempre no começo do PC.</span>`;
+  $('pcdet').innerHTML = `<div class="pcdetb">${body}</div>${btns ? `<div class="pcbtns">${btns}</div>` : ''}`;
+}
+// mouse sobre um cartão: a mesma ficha do painel (dano por segundo, cura, traço, evolução, HMs)
+function pcHover(el) {
+  const t = el.closest && el.closest('[data-pct],[data-pcb]'), tip = $('ptip'), P = G && G.P;
+  const m = t && P && (t.dataset.pcb !== undefined ? P.box[+t.dataset.pcb] : P.pets[+t.dataset.pct]);
+  if (!m || document.body.classList.contains('mobile')) { tip.classList.add('hidden'); return; }
+  tip.innerHTML = petTip(P, m);
+  tip.classList.remove('hidden');
+  const r = t.getBoundingClientRect();
+  tip.style.top = Math.min(window.innerHeight - tip.offsetHeight - 8, Math.max(8, r.top)) + 'px';
+  tip.style.left = (r.right + 10 + tip.offsetWidth < window.innerWidth ? r.right + 10 : Math.max(8, r.left - tip.offsetWidth - 10)) + 'px';
+}
+// leva direto: do PC para a equipe (ou troca com quem está no destino/selecionado), da equipe para o PC
+function pcQuick(P, from, i, to) {
+  if (from === 'b') {
+    if (to !== undefined && P.pets[to]) { const m = P.box[i], out = P.pets[to]; teamEdit(P, () => { P.pets[to] = m; P.box[i] = out; }); G.toasts.push({ text: `💻 Troca feita: ${m.name} entrou, ${out.name} foi para o PC.`, color: '#86efac', t: 3 }); }
+    else if (P.pets.length < petCap(P)) pcAct(P, 'pegar', i);
+    else if (G.pcSelT >= 0) { G.pcSel = G.pcSelT; pcAct(P, 'pegar', i); }
+    else { G.pcSelB = i; G.toasts.push({ text: 'Equipe cheia: escolha quem sai da equipe.', color: '#fca5a5', t: 2.5 }); }
+  } else if (to !== undefined) { if (to !== i && P.pets[to]) teamEdit(P, () => { [P.pets[i], P.pets[to]] = [P.pets[to], P.pets[i]]; }); G.pcSelT = -1; }
+  else pcAct(P, 'guardar', i);
 }
 document.addEventListener('click', ev => {
   const t = ev.target.closest('[data-pct],[data-pcb],[data-pca]');
   if (!t || !G || !G.P || $('pcwin').classList.contains('hidden')) return;
-  const P = G.P;
-  if (t.dataset.pct !== undefined) { const i = +t.dataset.pct; if (!P.pets[i]) { if (G.pcSelB >= 0) pcAct(P, 'pegar', G.pcSelB); } else G.pcSelT = G.pcSelT === i ? -1 : i; }
-  else if (t.dataset.pcb !== undefined) { const i = +t.dataset.pcb; G.pcSelB = G.pcSelB === i ? -1 : i; }
-  else if (t.dataset.pca === 'x') return closePC();
-  else if (t.dataset.pca === 'guardar') pcAct(P, 'guardar', G.pcSelT);
-  else if (t.dataset.pca === 'pegar') pcAct(P, 'pegar', G.pcSelB);
-  else if (t.dataset.pca === 'trocar') { G.pcSel = G.pcSelT; pcAct(P, 'pegar', G.pcSelB); }
+  const P = G.P, a = t.dataset.pca;
+  if (t.dataset.pcb === undefined && a !== 'soltar') G.pcRel = -1;
+  // duplo clique num cartão (contado aqui: o 1º clique redesenha a janela e o navegador não junta os dois): leva direto
+  const card = t.dataset.pcb !== undefined ? 'b' + t.dataset.pcb : t.dataset.pct !== undefined ? 't' + t.dataset.pct : '', now = performance.now(), dbl = card && G.pcClick && G.pcClick[0] === card && now - G.pcClick[1] < 400;
+  G.pcClick = dbl ? null : [card, now];
+  if (dbl) {
+    if (t.dataset.pcb !== undefined) { G.pcSelB = -1; pcQuick(P, 'b', +t.dataset.pcb); }
+    else if (P.pets[+t.dataset.pct]) { G.pcSelT = -1; pcQuick(P, 't', +t.dataset.pct); }
+    sfx('ui'); return renderPCWin();
+  }
+  if (t.dataset.pct !== undefined) {
+    const i = +t.dataset.pct;
+    if (!P.pets[i]) { if (G.pcSelB >= 0) pcAct(P, 'pegar', G.pcSelB); }
+    else if (G.pcSelT >= 0 && G.pcSelT !== i && G.pcSelB < 0) pcQuick(P, 't', G.pcSelT, i); // dois da equipe: trocam de lugar
+    else G.pcSelT = G.pcSelT === i ? -1 : i;
+  } else if (t.dataset.pcb !== undefined) { const i = +t.dataset.pcb; if (G.pcRel !== i) G.pcRel = -1; G.pcSelB = G.pcSelB === i ? -1 : i; }
+  else if (a === 'x') return closePC();
+  else if (a === 'guardar') pcAct(P, 'guardar', G.pcSelT);
+  else if (a === 'pegar') pcAct(P, 'pegar', G.pcSelB);
+  else if (a === 'trocar') { G.pcSel = G.pcSelT; pcAct(P, 'pegar', G.pcSelB); }
+  else if (a === 'dir') G.pcView.desc = !G.pcView.desc;
+  else if (a === 'esq' || a === 'dir2') { const i = G.pcSelT, j = i + (a === 'esq' ? -1 : 1); if (P.pets[i] && P.pets[j]) { teamEdit(P, () => { [P.pets[i], P.pets[j]] = [P.pets[j], P.pets[i]]; }); G.pcSelT = j; } }
+  else if (a === 'fav') { const m = G.pcSelT >= 0 ? P.pets[G.pcSelT] : P.box[G.pcSelB]; if (m) { m.fav = !m.fav; saveGame(); } }
+  else if (a === 'soltar') {
+    const i = G.pcSelB, m = P.box[i];
+    if (m && G.pcRel === i) { P.box.splice(i, 1); G.pcSelB = -1; G.pcRel = -1; saveGame(); G.toasts.push({ text: `🍃 ${m.name} voltou para a natureza.`, color: '#86efac', t: 3 }); }
+    else G.pcRel = i;
+  } else return;
   sfx('ui');
   renderPCWin();
+});
+// arrastar: do PC para um cartão da equipe (troca) ou vaga livre; da equipe para o PC (guarda) ou outro cartão (troca de lugar)
+document.addEventListener('dragstart', ev => {
+  const t = ev.target.closest && ev.target.closest('#pcwin [data-pct],#pcwin [data-pcb]');
+  if (!t) return;
+  G.pcDrag = t.dataset.pcb !== undefined ? ['b', +t.dataset.pcb] : ['t', +t.dataset.pct];
+  ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', '');
+  $('ptip').classList.add('hidden');
+});
+const pcDropAt = el => el && el.closest && (el.closest('#pcwin [data-pct]') || el.closest('#pcgrid'));
+document.addEventListener('dragover', ev => {
+  const d = G && G.pcDrag && pcDropAt(ev.target);
+  if (!d) return;
+  ev.preventDefault();
+  document.querySelectorAll('#pcwin .drop').forEach(x => x !== d && x.classList.remove('drop')); d.classList.add('drop');
+});
+document.addEventListener('dragend', () => { if (G) G.pcDrag = null; document.querySelectorAll('#pcwin .drop').forEach(x => x.classList.remove('drop')); });
+document.addEventListener('drop', ev => {
+  const d = G && G.pcDrag && pcDropAt(ev.target);
+  if (!d) return;
+  ev.preventDefault();
+  const [from, i] = G.pcDrag, P = G.P; G.pcDrag = null;
+  if (d.id === 'pcgrid') { if (from === 't') pcQuick(P, 't', i); }
+  else pcQuick(P, from, i, +d.dataset.pct);
+  G.pcSelT = -1; G.pcSelB = -1; G.pcRel = -1;
+  sfx('ui'); renderPCWin();
 });
 function pcAct(P, act, i) {
   P.box = P.box || [];
