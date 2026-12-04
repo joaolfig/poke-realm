@@ -605,13 +605,15 @@ function cycleBall() {
 }
 const ballCount = (P, k) => (k === 'poke' ? P.balls : P.bag[k] || 0);
 // rolagem de captura: d20 + nível/2 + bônus da bola contra uma CD que cai com a vida do alvo
+// chance mínima de cada bola (faces do d20 que sempre prendem): Poké 5% (20), Great 10% (19-20), Ultra 15% (18-20)
+const BALL_AUTO = { poke: 1, grande: 2, ultra: 3 };
 // CD sobe com o nível do Pokémon e com a vida que ainda tem
 function catchRoll(P, e, k) {
   const elv = e.lvl || e.zone * 5;
   const dc = 6 + Math.floor(elv * 0.6) + (e.alfa ? 4 : 0) + Math.round(e.hp / e.maxHp * 10) - (e.kind === 4 ? 6 : 0);
   const pen = k === 'poke' ? Math.max(0, elv - POKE_BALL_FREE) * 2 : 0;
   const mod = Math.floor(P.lvl / 2) + (hasT(P, 'domador') ? 4 : 0) + BALLS[k].bonus + M(P, 'cap') - pen;
-  return { dc, pen, mod, chance: clamp((21 - dc + mod) / 20, 0.05, 1) };
+  return { dc, pen, mod, chance: clamp((21 - dc + mod) / 20, BALL_AUTO[k] / 20, 1) };
 }
 // forceE/forceK: alvo e bola já escolhidos (botão de captura do celular)
 function throwBall(forceE, forceK) {
@@ -643,7 +645,7 @@ function throwBall(forceE, forceK) {
   G.dirty = true;
   const { dc, pen, mod } = catchRoll(P, e, k);
   const nat = d(20), total = nat + mod;
-  const ok = nat === 20 || total >= dc, rollTxt = `${BALLS[k].icon} 🎲 ${nat}${total - nat >= 0 ? '+' : ''}${total - nat} vs CD ${dc}`;
+  const ok = nat > 20 - BALL_AUTO[k] || total >= dc, rollTxt = `${BALLS[k].icon} 🎲 ${nat}${total - nat >= 0 ? '+' : ''}${total - nat} vs CD ${dc}`;
   if (pen && !ok && !G.ballTip) { G.ballTip = 1; G.toasts.push({ text: '⚪ Essa Poké Ball não segurou... será que é forte o bastante?', color: '#fde68a', t: 8 }); }
   // a bola voa em arco até o Pokémon; o resultado sai quando ela chega
   const dist = Math.hypot(e.x - P.x, e.y - P.y);

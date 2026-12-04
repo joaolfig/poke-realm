@@ -150,11 +150,11 @@ function renderNPC() {
     // dica da vendedora: insinua que a Poké Ball comum não segura os Pokémon mais fortes (sem explicar a regra)
     body += `<p class="fala">"Ouvi dizer que, de ${ZONES[3].nome} em diante, os Pokémon não se deixam prender por qualquer bola... Os treinadores que voltam de lá inteiros nunca levam só Poké Ball na mochila. Por que será que a Great Ball e a Ultra Ball vendem tanto?"</p>`;
     body += '<h4>Poké Balls</h4>' + ballShop(P).map(s => `<div class="shoprow"><span>${s.icon} ${s.nome}</span>
-      <button data-act="buy:${s.id}" ${s.lock || P.gold < s.preco ? 'disabled' : ''}>${s.lock ? s.why || 'a partir do Nv 8' : s.preco + ' 🪙'}</button></div>`).join('')
+      ${buyBtns(P, s, s.why || 'a partir do Nv 8')}</div>`).join('')
       + `<div class="small">Você tem ${P.balls} Poké Ball, ${P.bag.grande} Great Ball e ${P.bag.ultra} Ultra Ball · ${P.pets.length}/${petCap(P)} companheiros${petCap(P) >= PET_CAP_MAX ? ' (máximo)' : ''}.</div>`;
   } else if (n.id === 'loja') {
     body += '<h4>Comprar</h4>' + shopList(P).map(s => `<div class="shoprow"><span>${s.icon} ${s.nome}${s.tier !== undefined ? ` <i style="color:${TIER_COLORS[s.tier]}">${TIER_NAMES[s.tier]}</i>` : ''}</span>
-      <button data-act="buy:${s.id}" ${s.lock || P.gold < s.preco ? 'disabled' : ''}>${s.lock ? s.why || 'travado' : s.preco + ' 🪙'}</button></div>`).join('');
+      ${buyBtns(P, s, s.why || 'travado')}</div>`).join('');
     body += renderSell(P);
   } else if (n.id === 'fossil') {
     body += renderFossil(P);
@@ -214,7 +214,8 @@ $('npc').addEventListener('click', ev => {
   if (act === 'close') return closeNPC();
   if (act === 'heal') { P.hp = maxHP(P); burst(P.x, P.y, '#f9a8d4', 20); sfx('pot'); }
   else if (act === 'gift') { P.pots.hp = Math.max(P.pots.hp, 2); P.giftT = 300; sfx('pick'); }
-  else if (act === 'buy') buyItem(P, arg);
+  else if (act === 'buy') for (let k = 0, n = BUY5.includes(arg) && (ev.shiftKey || ev.ctrlKey) ? 5 : 1; k < n; k++) buyItem(P, arg);
+  else if (act === 'buy5') for (let k = 0; k < 5; k++) buyItem(P, arg);
   else if (act === 'tq') templeAct(P, arg);
   else if (act === 'fossil') fossilAct(P, arg, arg2);
   else if (act === 'bless' && BLESS[arg] && BLESS[arg].subs.includes(blessPhase(P))) { P.bless = arg; burst(P.x, P.y, '#fde68a', 24); sfx('lvl'); G.toasts.push({ text: `✝ Bênção ativa: ${BLESS[arg].nome}`, color: '#fde68a', t: 3 }); saveGame(); }
@@ -270,6 +271,13 @@ $('npc').addEventListener('click', ev => {
   renderNPC();
 });
 
+// consumíveis que dá para comprar de 5 em 5: Shift/Ctrl + clique no PC; no celular (sem teclado) aparece o botão ×5
+const BUY5 = ['pot', 'ball', 'grande', 'ultra', 'doce', 'statpot'];
+const buyBtns = (P, s, lockTxt) => {
+  if (s.lock) return `<button disabled>${lockTxt}</button>`;
+  const five = BUY5.includes(s.id), mob = document.body.classList.contains('mobile');
+  return `<span class="buyb"><button data-act="buy:${s.id}" ${P.gold < s.preco ? 'disabled' : ''}${five && !mob ? ' title="Shift ou Ctrl + clique: compra 5"' : ''}>${s.preco} 🪙</button>${five && mob ? `<button data-act="buy5:${s.id}" ${P.gold < s.preco * 5 ? 'disabled' : ''}>×5</button>` : ''}</span>`;
+};
 function buyItem(P, id) {
   const s = (G.npcOpen === 'tshop' ? towerShopList(P) : shopList(P).concat(ballShop(P))).find(x => x.id === id);
   if (!s || s.lock || P.gold < s.preco) return;

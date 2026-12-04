@@ -708,7 +708,7 @@ function renderTowerShop(P) {
     ${['arma', 'armadura'].map(s => { const it = P.equip[s], c = upgCost(it), maxed = (it.upg || 0) >= cap;
       return `<div class="shoprow"><span>${itemIcon(it)} ${esc(it.name)}${it.upg ? ' +' + it.upg : ''}</span><button data-act="upg:${s}" ${maxed || P.gold < c ? 'disabled' : ''}>${maxed ? 'Máximo' : `Aprimorar (${c} 🪙)`}</button></div>`; }).join('')}
     <h4>Suprimentos</h4>
-    ${towerShopList(P).map(s => `<div class="shoprow"><span>${s.icon} ${s.nome}</span><button data-act="buy:${s.id}" ${P.gold < s.preco ? 'disabled' : ''}>${s.preco} 🪙</button></div>`).join('')}
+    ${towerShopList(P).map(s => `<div class="shoprow"><span>${s.icon} ${s.nome}</span>${buyBtns(P, s)}</div>`).join('')}
     <div class="small">Você tem ${P.gold} 🪙.</div>
     <h4>PC</h4><div class="shoprow"><span>💻 Trocar Pokémon da equipe com o PC</span><button data-act="tpc">Abrir o PC</button></div>`;
 }
