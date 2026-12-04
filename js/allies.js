@@ -30,9 +30,9 @@ const MOVES = {
  */
 const TRAITS = {
   // suporte puro: não ataca, só cuida de você (Softboiled / Heal Pulse)
-  cura: { nome: 'Ovo Curativo', desc: 'não ataca: a cada 10 s cura 5% da sua vida', dmg: 0, heal: [0.05, 10], ids: [113, 242, 440, 531] },
+  cura: { nome: 'Ovo Curativo', desc: 'não ataca: a cada 10 s cura 5% da sua vida e tira o status', dmg: 0, heal: [0.05, 10], ids: [113, 242, 440, 531] },
   // cura mais fraca, mas ainda ataca (Moonlight / Milk Drink / Wish)
-  curinha: { nome: 'Luz Curativa', desc: 'a cada 12 s cura 2% da sua vida', dmg: 0.75, heal: [0.02, 12], ids: [35, 36, 173, 241, 594] },
+  curinha: { nome: 'Luz Curativa', desc: 'a cada 12 s cura 2% da sua vida e tira o status', dmg: 0.75, heal: [0.02, 12], ids: [35, 36, 173, 241, 594] },
   escudo: { nome: 'Couraça', desc: 'a cada 18 s te dá um escudo de 4% da vida (até 8%)', dmg: 0.8, ids: [213, 204, 205, 410, 411, 436, 437, 597, 598, 7, 8, 9, 90, 91, 11, 616, 589, 557, 558] },
   guarda: { nome: 'Guarda-Costas', desc: 'destrói as balas inimigas que encostam nele', dmg: 0.8, ids: [66, 67, 68, 296, 297, 532, 533, 534, 559, 560] },
   cabecas: { nome: 'Várias Cabeças', desc: 'atira com cada cabeça de uma vez (o dano é dividido entre elas)', dmg: 1, ids: [84, 85, 634, 635, 51, 103, 599, 600, 601, 415] },
@@ -53,11 +53,11 @@ for (const k in TRAITS) for (const id of TRAITS[k].ids) TRAIT_BY_ID[id] = Object
 const petTrait = pid => TRAIT_BY_ID[pid] || null;
 // força do traço (e da chance de status) pelo nível do companheiro: 40% no Nv 1, ~70% no 15, 100% no 30 (fraco no começo,
 // cheio no fim; um Pokémon capturado tarde e de nível baixo não dá o efeito todo de cara). Acima do 30 (Pokémon da Torre)
-// segue o ritmo do dano (Nv 60 ≈ 2×), com teto: 2× no geral; 1,5× nos bônus de líder, no alcance e na área;
-// o Dreno fica em 1× porque já cresce junto com o dano que ele causa.
+// segue o ritmo do dano (Nv 60 ≈ 2×), com teto: 2× no geral; 4× nas curas (quem cura não ataca, e no alto da Torre
+// 2× ficava fraco); 1,5× nos bônus de líder, no alcance e na área; o Dreno fica em 1× porque já cresce junto com o dano.
 const petHitBase = l => (1 + Math.floor(l / 8)) * 4.5 + Math.floor(l / 2);
 const traitK = (lvl, cap = 2) => ((lvl || 1) <= 30 ? 0.4 + 0.6 * clamp(((lvl || 1) - 1) / 29, 0, 1) : Math.min(cap, petHitBase(lvl) / petHitBase(30)));
-const TRAIT_CAP = { drenar: 1, rugido: 1.5, atirador: 1.5 };
+const TRAIT_CAP = { cura: 4, curinha: 4, drenar: 1, rugido: 1.5, atirador: 1.5 };
 const trK = (tr, lvl) => traitK(lvl, tr.lider ? 1.5 : TRAIT_CAP[tr.k] || 2);
 // texto do traço com os números do nível atual do companheiro e quanto chega no Nv 30
 // (antes aparecia "48% da força", que ninguém entendia)
@@ -66,8 +66,8 @@ const pctTxt = v => `${String(Math.round(v * 1000) / 10).replace('.', ',')}%`;
 const tv = (base, k, f = pctTxt) => (k < 1 ? `${f(base * k)} (${f(base)} no Nv 30)` : f(base * k));
 const mTxt = v => `${String(Math.round(v / 32 * 10) / 10).replace('.', ',')} m`;
 const TRAIT_TXT = {
-  cura: k => `a cada 10 s cura ${tv(0.05, k)} da sua vida`,
-  curinha: k => `a cada 12 s cura ${tv(0.02, k)} da sua vida`,
+  cura: k => `a cada 10 s cura ${tv(0.05, k)} da sua vida e tira o status (queimadura, veneno...)`,
+  curinha: k => `a cada 12 s cura ${tv(0.02, k)} da sua vida e tira o status (queimadura, veneno...)`,
   escudo: k => `a cada 18 s te dá um escudo de ${tv(0.04, k)} da vida, acumulando até o dobro`,
   drenar: k => `${tv(0.015, k)} do dano que ele causa vira vida para você`,
   rugido: k => `o golpe especial apaga as balas inimigas a até ${tv(100, k, mTxt)} dele`,
@@ -513,7 +513,7 @@ function updateAllies(dt) {
 function traitTick(P, a, tr, dt) {
   if (tr.heal) {
     a.trT = (a.trT === undefined ? 4 : a.trT) - dt;
-    if (a.trT <= 0 && P.hp < maxHP(P)) { a.trT = tr.heal[1]; const h = Math.max(1, Math.round(maxHP(P) * tr.heal[0] * trK(tr, a.lvl))); P.hp = Math.min(maxHP(P), P.hp + h); text(P.x, P.y - 40, `🥚 +${h}`, '#86efac', 13); burst(P.x, P.y, '#fbcfe8', 12); }
+    if (a.trT <= 0 && (P.hp < maxHP(P) || P.pstT > 0)) { a.trT = tr.heal[1]; curePlayerStatus(P); const h = Math.max(1, Math.round(maxHP(P) * tr.heal[0] * trK(tr, a.lvl))); P.hp = Math.min(maxHP(P), P.hp + h); text(P.x, P.y - 40, `🥚 +${h}`, '#86efac', 13); burst(P.x, P.y, '#fbcfe8', 12); }
   } else if (tr.k === 'escudo') {
     a.trT = (a.trT === undefined ? 4 : a.trT) - dt;
     if (a.trT <= 0) { a.trT = 18; const k = trK(tr, a.lvl), cap = maxHP(P) * 0.08 * k; if ((P.shield || 0) < cap) { P.shield = Math.round(Math.min(cap, (P.shield || 0) + maxHP(P) * 0.04 * k)); P.shieldT = Math.max(P.shieldT || 0, 8); text(P.x, P.y - 40, '🛡 Couraça!', '#93c5fd', 12); } }
