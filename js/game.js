@@ -758,7 +758,7 @@ function onKill(m) {
   if (m.st >= 10 && m.st < 40) { questProgress('caca', { pid: m.pid }); questProgress('duoCaca', { pid: m.pid }); }
   if (m.st === 60) moonAlfaLoot(m);
   storyKill(m);
-  { const tdg = inDungeonArea(m.x) && dungeonAt(m.x); if (m.kind === 3 && tdg && tdg.floor && tdg.floor % 5 === 0) towerCheckpoint(P, tdg.floor); }
+  { const tdg = inDungeonArea(m.x) && dungeonAt(m.x); if (m.kind === 3 && tdg && tdg.floor && tdg.floor % 5 === 0) { towerCheckpoint(P, tdg.floor); questProgress('tGuardiao'); if (tdg.floor >= 20) questProgress('tLendario'); } }
   if (m.kind === 2) { // lendário: conta para todos que estavam perto (e entra na Pokédex); só conta espécies diferentes
     P.legendIds = P.legendIds || [];
     if (!P.legendIds.includes(m.pid)) { P.legendIds.push(m.pid); G.toasts.push({ text: `★ Lendário novo derrotado: ${m.name} (${P.legendIds.length} diferentes)`, color: '#fca5a5', t: 4 }); }
@@ -782,6 +782,7 @@ function onKill(m) {
   questProgress('coleta', { types: p ? p.types : [m.type] });
   questProgress('especie', { pid: m.pid });
   if (!inDungeonArea(m.x)) questProgress('zona', { zone: m.zone });
+  else if ((dungeonAt(m.x) || {}).floor) questProgress('tTipo', { types: p ? p.types : [m.type] });
   if (m.kind === 1) { questProgress('alfa'); questProgress('duoAlfa', { duo: [...G.remotes.values()].some(r => !r.dead && r.name && Math.hypot(r.tx - m.x, r.ty - m.y) < 900) }); storyAlfa(P, m); }
   linKill(P); templeKill(P, m);
   G.dirty = true;

@@ -418,9 +418,10 @@ function nearPortal(P) {
 function usePortal(P, p) {
   const dg = G.dungeons.get(p.dg);
   if (!dg) return;
+  const fromOut = !inDungeonArea(P.x); // veio de fora (portal da cidade) ou da escada de outro andar
   burst(P.x, P.y, THEMES[p.theme].accent, 24);
   if (p.exit) { P.x = dg.ent.x + rand(-40, 40); P.y = dg.ent.y + rand(-40, 40); }
-  else { const c = roomCenter(dg, dg.rooms[0]); P.x = c.x + rand(-30, 30); P.y = c.y + rand(-30, 30); if (dg.mod) G.toasts.push({ text: `🌀 ${THEMES[dg.theme].nome} · ${DG_MODS[dg.mod]}`, color: THEMES[dg.theme].accent, t: 5, big: 1 }); if (dg.floor) towerEnter(P, dg); }
+  else { const c = roomCenter(dg, dg.rooms[0]); P.x = c.x + rand(-30, 30); P.y = c.y + rand(-30, 30); if (dg.mod) G.toasts.push({ text: `🌀 ${THEMES[dg.theme].nome} · ${DG_MODS[dg.mod]}`, color: THEMES[dg.theme].accent, t: 5, big: 1 }); if (dg.floor) towerEnter(P, dg, fromOut); }
   G.cam.x = P.x; G.cam.y = P.y;
   burst(P.x, P.y, THEMES[p.theme].accent, 24);
   sfx('pot');
@@ -644,8 +645,11 @@ function towerStart(f, x, y) {
   const dg = createDungeon(x, y, null, 5, { theme: 'torre', force: true, quiet: true, floor: f, ttl: 60 });
   if (dg) emitEvent({ t: 'toast', text: `🗼 A Torre Infinita abriu no andar ${f}! Entrem pelo portal (60s).`, color: '#a78bfa', big: 1 });
 }
-function towerEnter(P, dg) {
+function towerEnter(P, dg, fromOut) {
   P.towerR = P.towerR || {};
+  // contratos do Cronista: conta o andar novo quando você chega pela escada do anterior
+  if (!fromOut && dg.floor === (G.towerLast || 0) + 1) { questProgress('tAndares'); questProgress('tSeguidos'); }
+  G.towerLast = dg.floor;
   const best = towerBest(P);
   const names = (dg.mods || []).map(m => TOWER_MODS[m]).join(' · ');
   G.toasts.push({ text: `🗼 Andar ${dg.floor}${dg.tsub ? ' · ' + THEMES[dg.tsub].nome : ''}${names ? ' · ' + names : ''}`, color: '#c4b5fd', t: 5, big: 1 });
@@ -666,6 +670,8 @@ function towerFall(P, dg, src) {
   const t = TOWNS[1] || TOWNS[0];
   P.x = t.x + rand(-40, 40); P.y = t.y + rand(60, 90); G.cam.x = P.x; G.cam.y = P.y;
   P.hp = maxHP(P); P.pstT = 0;
+  G.towerLast = 0;
+  for (const q of Object.values(P.quests || {})) if (q && q.k === 'tSeguidos' && !q.done && q.have) { q.have = 0; G.toasts.push({ text: '🪶 A sequência de andares sem cair recomeçou do zero.', color: '#fca5a5', t: 4 }); }
   G.toasts.push({ text: `🗼 Você caiu no andar ${dg.floor} (${src}). Recorde: andar ${towerBest(P)}. Nada foi perdido.`, color: '#c4b5fd', t: 6, big: 1 });
   emitEvent({ t: 'chat', sys: 1, text: `🗼 ${P.name} caiu no andar ${dg.floor} da Torre Infinita.` });
   G.dirty = true;

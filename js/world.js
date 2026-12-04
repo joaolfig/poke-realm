@@ -12,6 +12,7 @@ const NPCS = [
   { id: 'grupo', nome: 'Mural de Grupo', icon: '📌', x: 178, y: -6, spr: { h: '#78350f', b: '#a16207', d: '#451a03' }, fala: '' }, // mural de madeira (desenhado à parte)
   { id: 'templo', nome: 'Sacerdotisa Aurora', icon: '⛪', x: -150, y: 30, t2: 1, spr: { h: '#fde68a', b: '#f8fafc', d: '#ca8a04' }, fala: '' },
   { id: 'fossil', nome: 'Cientista de Fósseis', icon: '🦴', x: -205, y: -24, t2: 1, show: () => regionFossils().length > 0, spr: { h: '#9ca3af', b: '#f8fafc', d: '#0e7490' }, fala: '' },
+  { id: 'cronista', nome: 'Cronista da Torre', icon: '🪶', x: 95, y: 25, t2: 1, show: P => storyOver(P), spr: { h: '#cbd5e1', b: '#7c3aed', d: '#fde047' }, fala: 'Escrevo a história de quem sobe a Torre Infinita. Me traga feitos dignos de registro e eu pago bem por eles.' },
   { id: 'gundo', nome: 'Gundo Buscapedra', icon: '⛏️', x: -60, y: 205, t2: 1, spr: { h: '#b45309', b: '#7c2d12', d: '#451a03' }, fala: '' },
 ];
 const NPC_SPR = {};
@@ -33,7 +34,7 @@ function rebuildTownNPCs() {
   NPCS2.length = 0;
   const t = TOWNS[1];
   if (!t) return;
-  for (const n of NPCS) if (['cura', 'loja', 'ferreiro', 'guilda', 'sildo', 'dex', 'pc', 'torre', 'gundo', 'templo', 'grupo', 'fossil'].includes(n.id))
+  for (const n of NPCS) if (['cura', 'loja', 'ferreiro', 'guilda', 'sildo', 'dex', 'pc', 'torre', 'gundo', 'templo', 'grupo', 'fossil', 'cronista'].includes(n.id))
     NPCS2.push({ ...n, x: n.x + t.x, y: n.y + t.y, town: 1, nome: n.id === 'sildo' ? `Assistente ${REGION.guia.nome.split(' ').pop()}` : n.nome, show: n.show || null });
 }
 const allNPCs = () => NPCS.filter(n => !n.t2).concat(NPCS2); // o guardião da torre só existe na 2ª cidade
@@ -238,7 +239,7 @@ $('npc').addEventListener('click', ev => {
       sfx('lvl');
     }
   } else if (act === 'accept') {
-    if (arg !== 'grupo' && soloQuest(P)) return;
+    if (!SIDE_Q.includes(arg) && soloQuest(P)) return;
     const q = P.qOffers[arg][+arg2]; P.quests[arg] = q; P.qOffers[arg] = null; P.recentQ = [q.k, ...(P.recentQ || [])].slice(0, 4); sfx('pick');
     if (q.gid) emitEvent({ t: 'gq', acc: P.name, start: groupStrip(q), desc: q.desc.replace(/<div[\s\S]*$/, '').replace(/<[^>]+>/g, '') }); // o contrato fica ativo para a sala toda
   }
@@ -304,9 +305,16 @@ function buyItem(P, id) {
  * O Mestre da Guilda oferece 3 contratos (fácil, médio, difícil) de tipos variados,
  * cada um pedido por um morador com um motivo. Evita repetir os últimos tipos feitos.
  */
-const BONUS_NAMES = { ball: '2 Poké Balls', stone: 'um Cristal', item: 'um item raro', statpot: 'uma Poção de Atributo' };
+const BONUS_NAMES = { ultra: '3 Ultra Balls', myth: 'um item mítico', ball: '2 Poké Balls', stone: 'um Cristal', item: 'um item raro', statpot: 'uma Poção de Atributo' };
 const QTIERS = [{ n: '★ Fácil', m: 1, r: 1 }, { n: '★★ Médio', m: 1.6, r: 1.9 }, { n: '★★★ Difícil', m: 2.3, r: 3 }];
 const QPEOPLE = {
+  // Torre Infinita (Cronista da Torre)
+  tAndares: [['Cronista da Torre', 'cada andar que você sobe vira uma página nova na crônica'], ['Monge Ilan', 'dizem que lá no alto dá para ouvir o mundo inteiro']],
+  tSeguidos: [['Cronista da Torre', 'quero registrar uma escalada sem tropeços, do começo ao fim'], ['Apostador Dario', 'apostei que alguém consegue subir sem cair nenhuma vez']],
+  tGuardiao: [['Cronista da Torre', 'os guardiões merecem um capítulo só deles'], ['Guerreira Kaia', 'um guardião me derrubou da escada; vingue-me']],
+  tLendario: [['Cronista da Torre', 'poucos viram um lendário guardando a Torre e voltaram para contar'], ['Estudiosa Mirela', 'preciso saber como os lendários foram parar lá em cima']],
+  tTipo: [['Cronista da Torre', 'estou catalogando quem habita cada andar'], ['Pesquisador Otto', 'a Torre atrai Pokémon de todas as regiões, e quero amostras']],
+  tCaptura: [['Cronista da Torre', 'Pokémon de outras regiões vivem lá dentro; traga alguns para o mundo'], ['Colecionador Bráulio', 'pago bem por quem consegue capturar lá dentro']],
   tipo: [['Fazendeira Lia', 'Pokémon desse tipo estão destruindo minha plantação'], ['Guarda Tomé', 'Pokémon desse tipo atacaram a patrulha ontem à noite'], ['Vendedor Caco', 'eles vivem assustando meus clientes na estrada']],
   zona: [['Guarda Tomé', 'a estrada precisa ficar segura para as carroças'], ['Cartógrafa Nina', 'preciso mapear a região em paz'], ['Lenhador Bruno', 'não consigo trabalhar com tanto Pokémon bravo']],
   alfa: [['Caçadora Rita', 'os Alfas estão liderando os bandos contra a vila'], ['Guarda Tomé', 'sem os Alfas os bandos se dispersam']],
@@ -342,10 +350,12 @@ const QGIVERS = {
   cura: ['captura', 'pegar', 'pegar', 'pegaralfa', 'bolaboa', 'bolaboa'],
   dex: ['pesquisa', 'pesquisa', 'pegar', 'explorar'],
   loja: ['coleta', 'coleta', 'especie', 'tipo'],
+  cronista: ['tAndares', 'tSeguidos', 'tGuardiao', 'tLendario', 'tTipo', 'tCaptura'], // Cronista da Torre (fim de jogo): contratos da Torre Infinita
   grupo: ['duoAlfa', 'duoCaca', 'duoTipo', 'duoEspecie', 'duoCaptura'], // Mural de Grupo: só contratos de grupo (com outros jogadores na sala)
 };
-// NPC do contrato individual ativo (só pode haver um; o de grupo fica à parte)
-const soloQuest = P => Object.keys(P.quests || {}).find(g => g !== 'grupo' && P.quests[g]);
+// NPC do contrato individual ativo (só pode haver um; o de grupo e o da Torre ficam à parte)
+const SIDE_Q = ['grupo', 'cronista'];
+const soloQuest = P => Object.keys(P.quests || {}).find(g => !SIDE_Q.includes(g) && P.quests[g]);
 const backTo = g => (g === 'grupo' ? 'ao Mural de Grupo' : `a ${giverName(g)}`);
 const giverName = g => (NPCS.find(n => n.id === g) || {}).nome || 'quem te contratou';
 function renderContracts(P, g) {
@@ -363,7 +373,7 @@ function renderContracts(P, g) {
     if (!of || of.some(o => !o.gid && (o.zt !== questZone(P) || o.reg !== REGION_ID))) P.qOffers[g] = genQuests(P, g);
     groupOffer(P, g);
     // um contrato individual (em qualquer NPC) e um de grupo ao mesmo tempo
-    const busy = g !== 'grupo' && soloQuest(P);
+    const busy = !SIDE_Q.includes(g) && soloQuest(P);
     if (busy) h += `<div class="small" style="color:#fca5a5">Você já tem um contrato individual com ${giverName(busy)}. Termine ou abandone antes de pegar outro (o de grupo, do Mural de Grupo, pode ficar junto).</div>`;
     h += P.qOffers[g].map((o, i) => `<div class="quest"><b>${o.desc}</b><div class="small">Recompensa: ${o.xp} XP, ${o.gold} 🪙${o.bonus ? ', ' + BONUS_NAMES[o.bonus] : ''}</div>
       <button data-act="accept:${g}:${i}" ${busy ? 'disabled' : ''}>Aceitar</button></div>`).join('');
@@ -376,7 +386,7 @@ function genQuests(P, g = 'guilda') {
   const unknown = LANDMARKS.filter(l => !P.fly.includes(l.id) && zoneAt(l.x, l.y) <= z + 1);
   const side = REGION.side || {};
   // visitar lugares (destinos do Fly) só depois de ter a HM Fly
-  let kinds = QGIVERS[g].filter(k => (k !== 'bolaboa' || z >= 2) && (k !== 'explorar' || (unknown.length && P.hms.includes('fly'))));
+  let kinds = QGIVERS[g].filter(k => (k !== 'bolaboa' || z >= 2) && (k !== 'explorar' || (unknown.length && P.hms.includes('fly'))) && (k !== 'tLendario' || towerBest(P) >= 15));
   for (const [k, n] of Object.entries(side.peso || {})) if (kinds.includes(k)) for (let i = 0; i < n; i++) kinds.push(k);
   const fresh = kinds.filter(k => !recent.includes(k));
   if (new Set(fresh).size >= 3) kinds = fresh;
@@ -433,6 +443,24 @@ function genQuests(P, g = 'guilda') {
       for (let t = 0; t < 10 && Math.hypot(pt[0], pt[1]) < 900; t++) pt = randomZonePoint(z);
       q.x = Math.round(pt[0]); q.y = Math.round(pt[1]);
       q.desc = `👥 Caçada em ${grp}: ${POKE[q.pid] ? POKE[q.pid].name : 'o Pokémon'} Procurado gigante (🎯 no mapa; só aparece com 2 jogadores juntos)`;
+    } else if (k === 'tAndares') {
+      q.need = [5, 8, 12][idx]; diff = 2;
+      q.desc = `Suba ${q.need} andares na Torre Infinita (pela escada de cada andar limpo)`;
+    } else if (k === 'tSeguidos') {
+      q.need = [4, 7, 10][idx]; diff = 2.6;
+      q.desc = `Suba ${q.need} andares seguidos na Torre sem cair (se cair, a contagem recomeça)`;
+    } else if (k === 'tGuardiao') {
+      q.need = idx + 1; diff = 2.4;
+      q.desc = q.need > 1 ? `Derrote ${q.need} guardiões da Torre (um a cada 5 andares)` : 'Derrote um guardião da Torre (um a cada 5 andares)';
+    } else if (k === 'tLendario') {
+      q.need = idx === 2 ? 2 : 1; diff = 3;
+      q.desc = q.need > 1 ? `Derrote ${q.need} guardiões lendários da Torre (do andar 20 em diante)` : 'Derrote um guardião lendário da Torre (do andar 20 em diante)';
+    } else if (k === 'tTipo') {
+      q.type = pick(TYPES); q.need = need(15); diff = 1.6;
+      q.desc = `Derrote ${q.need} Pokémon do tipo ${TYPE_PT[q.type]} dentro da Torre`;
+    } else if (k === 'tCaptura') {
+      q.need = [2, 3, 5][idx]; diff = 1.8;
+      q.desc = `Capture ${q.need} Pokémon dentro da Torre`;
     } else if (k === 'especie') {
       q.pid = pick(pool); q.need = need(6 + z * 2); diff = 1.2;
       if (POKE[q.pid] && POKE[q.pid].types.includes('water')) [who, why] = ['Pescadora Marina', 'espantaram todos os peixes'];
@@ -468,6 +496,8 @@ function genQuests(P, g = 'guilda') {
     if (k.startsWith('duo')) q.gid = `${NET.myId || 'eu'}_${Date.now()}_${g}`;
     q.gold = Math.round((30 + z * 25) * diff * T.r);
     q.bonus = idx === 2 ? (Math.random() < 0.5 ? 'statpot' : 'item') : idx === 1 ? pick(['stone', 'item', 'ball']) : pick(['ball', 'stone', null]);
+    // Torre: ouro em dobro e prêmios de fim de jogo (Ultra Balls, item mítico, poção de atributo)
+    if (g === 'cronista') { q.gold *= 2; q.bonus = ['ultra', 'myth', 'statpot'][idx]; }
     return q;
   });
 }
@@ -479,7 +509,7 @@ function questProgress(k, info = {}) {
 }
 function questStep(P, g, q, k, info) {
   if (!q || q.done || q.k !== k) return;
-  if ((k === 'tipo' || k === 'coleta' || k === 'duoTipo' || k === 'duoCaptura') && !(info.types || []).includes(q.type)) return;
+  if ((k === 'tipo' || k === 'tTipo' || k === 'coleta' || k === 'duoTipo' || k === 'duoCaptura') && !(info.types || []).includes(q.type)) return;
   if (k === 'captura' && (!(info.types || []).includes(q.type) || (info.zone || 0) < q.zone)) return;
   if (k === 'zona' && info.zone !== q.zone) return;
   if ((k === 'caca' || k === 'duoCaca' || k === 'especie' || k === 'duoEspecie' || k === 'pegar') && info.pid !== q.pid) return;
@@ -547,9 +577,10 @@ function claimQuest(P, g) {
   if (!q || !q.done) return;
   P.gold += q.gold;
   if (q.bonus === 'ball') P.balls += 2;
+  else if (q.bonus === 'ultra') P.bag.ultra = (P.bag.ultra || 0) + 3;
   else if (q.bonus === 'statpot') drinkStat(P, pick(ATTRS));
   else if (q.bonus) {
-    const it = q.bonus === 'stone' ? stone(pick(TYPES)) : genItem(zoneTier(q.zt, 1));
+    const it = q.bonus === 'stone' ? stone(pick(TYPES)) : q.bonus === 'myth' ? mythItem(Math.max(1, towerBest(P))) : genItem(zoneTier(q.zt, 1));
     const i = P.inv.indexOf(null);
     if (i >= 0) P.inv[i] = it; else G.bags.push({ x: P.x, y: P.y + 30, items: [it], life: 90 });
   }

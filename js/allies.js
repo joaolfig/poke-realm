@@ -709,6 +709,7 @@ function capture(e, rollTxt, k = 'poke') {
   questProgress('captura', { types: e.p.types, zone: e.zone });
   if (G.remotes.size) { if (duoNear(P)) questProgress('duoCaptura', { types: e.p.types }); emitEvent({ t: 'cap2', x: Math.round(e.x), y: Math.round(e.y), types: e.p.types }); } // conta para o parceiro também
   questProgress('pegar', { pid: e.pid });
+  if (inDungeonArea(e.x) && (dungeonAt(e.x) || {}).floor) questProgress('tCaptura');
   if (e.alfa) questProgress('pegaralfa');
   questProgress('pesquisa', { pid: e.pid, zone: e.zone });
   if (isNight()) questProgress('noturno', { zone: e.zone });
