@@ -799,7 +799,7 @@ function renderPCWin() {
   P.box = P.box || [];
   const v = G.pcView;
   if (!$('pcgrid')) {
-    $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento</span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
+    $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento <i class="pchelp" title="Clique num Pokémon para ver a ficha. Um da equipe + um do PC = troca; dois da equipe = trocam de lugar. Duplo clique ou arrastar o cartão leva direto de um lado para o outro. Favoritos (★) ficam sempre no começo do PC. Borda verde = está em campo.">?</i></span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
       <h4 id="pcteamh"></h4><div class="pcteam" id="pcteam"></div>
       <div class="pcdet" id="pcdet"></div>
       <h4 id="pcboxh"></h4>
@@ -815,7 +815,7 @@ function renderPCWin() {
   if (document.activeElement !== $('pcq')) $('pcq').value = v.q;
   $('pcsort').value = v.sort;
   const cap = petCap(P), tS = G.pcSelT;
-  $('pcteamh').innerHTML = `Equipe ${P.pets.length}/${cap} <span class="small">· borda verde = em campo</span>`;
+  $('pcteamh').innerHTML = `Equipe ${P.pets.length}/${cap}`;
   $('pcteam').innerHTML = Array.from({ length: cap }, (_, i) => pcCard(P.pets[i], `data-pct="${i}"`, tS === i, P.petAct.includes(i))).join('');
   renderPCDet(P);
   renderPCGrid();
@@ -835,7 +835,7 @@ function renderPCGrid() {
 function renderPCDet(P) {
   const full = P.pets.length >= petCap(P), tm = P.pets[G.pcSelT], bm = P.box[G.pcSelB];
   const sheet = (m, where) => `<div class="pcsheet"><img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt=""><div><div class="small">${where}</div>${petTip(P, m)}</div></div>`;
-  let body, btns = '';
+  let body = '', btns = '';
   if (tm && bm) {
     body = `<div class="pccmp">${sheet(tm, 'Sai da equipe')}<b class="pcarrow">⇄</b>${sheet(bm, 'Entra na equipe')}</div>`;
     btns = '<button data-pca="trocar" class="good">⇄ Trocar</button>';
@@ -849,8 +849,9 @@ function renderPCDet(P) {
     btns = `${full ? '' : '<button data-pca="pegar" class="good">⬆ Levar para a equipe</button>'}
       <button data-pca="fav">${bm.fav ? '☆ Tirar dos favoritos' : '★ Favorito'}</button>
       <button data-pca="soltar" class="${G.pcRel === G.pcSelB ? 'bad' : ''}" title="Devolver à natureza (continua registrado na Pokédex)">${G.pcRel === G.pcSelB ? '⚠ Confirmar: soltar para sempre' : '🍃 Soltar'}</button>`;
-  } else body = `<span class="small">Clique num Pokémon para ver a ficha. Um da equipe + um do PC = troca; dois da equipe = trocam de lugar.${document.body.classList.contains('mobile') ? '' : '<br>Duplo clique leva direto de um lado para o outro, ou arraste o cartão.'} Favoritos (★) ficam sempre no começo do PC.</span>`;
-  $('pcdet').innerHTML = `<div class="pcdetb">${body}</div>${btns ? `<div class="pcbtns">${btns}</div>` : ''}`;
+  }
+  $('pcdet').classList.toggle('hidden', !body);
+  $('pcdet').innerHTML = body ? `<div class="pcdetb">${body}</div>${btns ? `<div class="pcbtns">${btns}</div>` : ''}` : '';
 }
 // mouse sobre um cartão: a mesma ficha do painel (dano por segundo, cura, traço, evolução, HMs)
 function pcHover(el) {
