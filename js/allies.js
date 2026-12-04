@@ -55,8 +55,8 @@ const petTrait = pid => TRAIT_BY_ID[pid] || null;
 // cheio no fim; um Pokémon capturado tarde e de nível baixo não dá o efeito todo de cara). Acima do 30 (Pokémon da Torre)
 // segue o ritmo do dano (Nv 60 ≈ 2×), com teto: 2× no geral; 4× nas curas (quem cura não ataca, e no alto da Torre
 // 2× ficava fraco); 1,5× nos bônus de líder, no alcance e na área; o Dreno fica em 1× porque já cresce junto com o dano.
-const petHitBase = l => (1 + Math.floor(l / 8)) * 4.5 + Math.floor(l / 2);
-const traitK = (lvl, cap = 2) => ((lvl || 1) <= 30 ? 0.4 + 0.6 * clamp(((lvl || 1) - 1) / 29, 0, 1) : Math.min(cap, petHitBase(lvl) / petHitBase(30)));
+// acima do 30 sobe um pouquinho a cada nível (o dano cresce em média 1,0625 por nível sobre os 33 do Nv 30), sem degraus
+const traitK = (lvl, cap = 2) => ((lvl || 1) <= 30 ? 0.4 + 0.6 * clamp(((lvl || 1) - 1) / 29, 0, 1) : Math.min(cap, 1 + (lvl - 30) * 1.0625 / 33));
 const TRAIT_CAP = { cura: 4, curinha: 4, drenar: 1, rugido: 1.5, atirador: 1.5 };
 const trK = (tr, lvl) => traitK(lvl, tr.lider ? 1.5 : TRAIT_CAP[tr.k] || 2);
 // texto do traço com os números do nível atual do companheiro e quanto chega no Nv 30
