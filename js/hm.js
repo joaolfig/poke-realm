@@ -522,8 +522,9 @@ function petPower(pt) {
 }
 // cura por segundo do companheiro (traços de cura e Dreno), em PV do herói; 0 se ele não cura
 function petHeal(P, pt) {
-  const tr = petTrait(pt.pid), k = traitK(pt.lvl);
+  const tr = petTrait(pt.pid);
   if (!tr) return 0;
+  const k = trK(tr, pt.lvl);
   if (tr.heal) return maxHP(P) * tr.heal[0] * k / tr.heal[1];
   if (tr.k === 'drenar') return petPower(pt) * 0.015 * k;
   return 0;
@@ -534,7 +535,7 @@ function petPerk(pid, lvl) {
   const tr = typeof petTrait === 'function' && petTrait(pid);
   if (tr) return `⭐ ${tr.nome}: ${traitText(tr, lvl)}`;
   const ab = petAbility(pid);
-  return ab ? `🌀 ${ab.nome}: pode ${[].concat(ab.st).map(s => STATUS[s].txt).join(' ou ')}` : '';
+  return ab ? `🌀 ${ab.nome}: ${tv(ab.ch, traitK(lvl))} de chance de ${[].concat(ab.st).map(s => STATUS[s].txt).join(' ou ')} a cada ataque` : '';
 }
 /* ---------- Ficha do companheiro (tooltip): curta, uma linha para cada coisa ---------- */
 function petTip(P, i) { // i = posição na equipe ou o próprio Pokémon (o PC usa)

@@ -51,14 +51,19 @@ const TRAITS = {
 const TRAIT_BY_ID = {};
 for (const k in TRAITS) for (const id of TRAITS[k].ids) TRAIT_BY_ID[id] = Object.assign({ k }, TRAITS[k]);
 const petTrait = pid => TRAIT_BY_ID[pid] || null;
-// força do traço pelo nível do companheiro: 40% no Nv 1, ~70% no 15, 100% no 30 (fraco no começo, cheio no fim;
-// um Pokémon capturado tarde e de nível baixo não dá o efeito todo de cara)
-const traitK = lvl => 0.4 + 0.6 * clamp(((lvl || 1) - 1) / 29, 0, 1);
+// força do traço (e da chance de status) pelo nível do companheiro: 40% no Nv 1, ~70% no 15, 100% no 30 (fraco no começo,
+// cheio no fim; um Pokémon capturado tarde e de nível baixo não dá o efeito todo de cara). Acima do 30 (Pokémon da Torre)
+// segue o ritmo do dano (Nv 60 ≈ 2×), com teto: 2× no geral; 1,5× nos bônus de líder, no alcance e na área;
+// o Dreno fica em 1× porque já cresce junto com o dano que ele causa.
+const petHitBase = l => (1 + Math.floor(l / 8)) * 4.5 + Math.floor(l / 2);
+const traitK = (lvl, cap = 2) => ((lvl || 1) <= 30 ? 0.4 + 0.6 * clamp(((lvl || 1) - 1) / 29, 0, 1) : Math.min(cap, petHitBase(lvl) / petHitBase(30)));
+const TRAIT_CAP = { drenar: 1, rugido: 1.5, atirador: 1.5 };
+const trK = (tr, lvl) => traitK(lvl, tr.lider ? 1.5 : TRAIT_CAP[tr.k] || 2);
 // texto do traço com os números do nível atual do companheiro e quanto chega no Nv 30
 // (antes aparecia "48% da força", que ninguém entendia)
 const pctTxt = v => `${String(Math.round(v * 1000) / 10).replace('.', ',')}%`;
 // v(base, k): o valor no nível de agora e, se ainda não estiver no máximo, quanto chega no Nv 30
-const tv = (base, k, f = pctTxt) => (k < 1 ? `${f(base * k)} (${f(base)} no Nv 30)` : f(base));
+const tv = (base, k, f = pctTxt) => (k < 1 ? `${f(base * k)} (${f(base)} no Nv 30)` : f(base * k));
 const mTxt = v => `${String(Math.round(v / 32 * 10) / 10).replace('.', ',')} m`;
 const TRAIT_TXT = {
   cura: k => `a cada 10 s cura ${tv(0.05, k)} da sua vida`,
@@ -76,14 +81,14 @@ const TRAIT_TXT = {
   adapt: k => `como líder: +${tv(0.05, k)} de XP`,
 };
 // Várias Cabeças, Explosivo e Guarda-Costas não mudam com o nível
-const traitText = (tr, lvl) => (TRAIT_TXT[tr.k] ? TRAIT_TXT[tr.k](traitK(lvl)) : tr.desc);
+const traitText = (tr, lvl) => (TRAIT_TXT[tr.k] ? TRAIT_TXT[tr.k](trK(tr, lvl)) : tr.desc);
 const HEADS = { 84: 2, 85: 3, 634: 2, 635: 3, 51: 3, 103: 3, 599: 2, 600: 2, 601: 3, 415: 3 }; // quantas cabeças (ou engrenagens) atiram
 // bônus do companheiro líder (entra em M(), junto dos equipamentos); só vale com ele fora da Pokébola
 function leaderMods(P) {
   if (!P || !P.pets || !P.petAct || !P.petAct.length || !G || !G.allies) return null;
   const i = P.petAct[0], pt = P.pets[i], tr = pt && petTrait(pt.pid);
   if (!tr || !tr.lider || !G.allies.some(a => a.pet && a.slot === i)) return null;
-  const k = traitK(pt.lvl), out = {};
+  const k = trK(tr, pt.lvl), out = {};
   for (const m in tr.lider) out[m] = tr.lider[m] * k;
   return out;
 }
@@ -472,7 +477,7 @@ function updateAllies(dt) {
     if (a.pet) a.spT -= dt;
     if (a.cd > 0 || (G.evo && a.pet)) return;
     if (!inDungeonArea(P.x) && inTown(P.x, P.y)) { a.cd = 0.3; return; } // paz na vila
-    let best = null, bd = tr && tr.k === 'atirador' ? 400 + 160 * traitK(a.lvl) : 400;
+    let best = null, bd = tr && tr.k === 'atirador' ? 400 + 160 * trK(tr, a.lvl) : 400;
     for (const e of G.enemies) {
       if (e.hp <= 0) continue;
       const dd = Math.hypot(e.x - a.x, e.y - a.y);
@@ -508,10 +513,10 @@ function updateAllies(dt) {
 function traitTick(P, a, tr, dt) {
   if (tr.heal) {
     a.trT = (a.trT === undefined ? 4 : a.trT) - dt;
-    if (a.trT <= 0 && P.hp < maxHP(P)) { a.trT = tr.heal[1]; const h = Math.max(1, Math.round(maxHP(P) * tr.heal[0] * traitK(a.lvl))); P.hp = Math.min(maxHP(P), P.hp + h); text(P.x, P.y - 40, `🥚 +${h}`, '#86efac', 13); burst(P.x, P.y, '#fbcfe8', 12); }
+    if (a.trT <= 0 && P.hp < maxHP(P)) { a.trT = tr.heal[1]; const h = Math.max(1, Math.round(maxHP(P) * tr.heal[0] * trK(tr, a.lvl))); P.hp = Math.min(maxHP(P), P.hp + h); text(P.x, P.y - 40, `🥚 +${h}`, '#86efac', 13); burst(P.x, P.y, '#fbcfe8', 12); }
   } else if (tr.k === 'escudo') {
     a.trT = (a.trT === undefined ? 4 : a.trT) - dt;
-    if (a.trT <= 0) { a.trT = 18; const k = traitK(a.lvl), cap = maxHP(P) * 0.08 * k; if ((P.shield || 0) < cap) { P.shield = Math.round(Math.min(cap, (P.shield || 0) + maxHP(P) * 0.04 * k)); P.shieldT = Math.max(P.shieldT || 0, 8); text(P.x, P.y - 40, '🛡 Couraça!', '#93c5fd', 12); } }
+    if (a.trT <= 0) { a.trT = 18; const k = trK(tr, a.lvl), cap = maxHP(P) * 0.08 * k; if ((P.shield || 0) < cap) { P.shield = Math.round(Math.min(cap, (P.shield || 0) + maxHP(P) * 0.04 * k)); P.shieldT = Math.max(P.shieldT || 0, 8); text(P.x, P.y - 40, '🛡 Couraça!', '#93c5fd', 12); } }
   } else if (tr.k === 'guarda') {
     for (const b of G.eb) if (!b.dead && Math.abs(b.x - a.x) < 24 && Math.abs(b.y - a.y) < 24) { b.dead = true; burst(b.x, b.y, '#fde68a', 4); }
   }
@@ -526,7 +531,7 @@ function traitBlast(a, t, col) {
 // Voz Potente: o especial apaga as balas inimigas em volta
 function traitRoar(a) {
   let n = 0;
-  const R = Math.round(100 * traitK(a.lvl));
+  const R = Math.round(100 * traitK(a.lvl, TRAIT_CAP.rugido));
   for (const b of G.eb) if (!b.dead && Math.hypot(b.x - a.x, b.y - a.y) < R) { b.dead = true; n++; }
   G.fx.push({ k: 'ring', x: a.x, y: a.y, r: 0, R, life: 0.45, max: 0.45, color: '#e9d5ff' });
   if (n) text(a.x, a.y - 48, `🔊 ${n} balas apagadas`, '#e9d5ff', 12);
@@ -564,9 +569,9 @@ function allyHit(e, a, sp) {
   const r = typed(P, e, Math.max(1, Math.round(dmg)), a.type, true);
   dealDamage(e, r.dmg);
   hitText(e, r.dmg, r.eff, false, true);
-  if (tr && tr.k === 'drenar' && P.hp > 0) P.hp = Math.min(maxHP(P), P.hp + r.dmg * 0.015 * traitK(a.lvl));
-  // habilidade do companheiro (ex.: Canção de Ninar do Jigglypuff faz dormir)
-  if (ab && !e.dead && e.hp > 0 && !e.st && Math.random() < ab.ch) { const st = stPick(ab.st); if (st === 2 && a.type === 'electric') e.shockT = G.time + STATUS[2].dur; inflict(e, st); }
+  if (tr && tr.k === 'drenar' && P.hp > 0) P.hp = Math.min(maxHP(P), P.hp + r.dmg * 0.015 * trK(tr, a.lvl));
+  // habilidade do companheiro (ex.: Canção de Ninar do Jigglypuff faz dormir); a chance cresce com o nível, como os traços
+  if (ab && !e.dead && e.hp > 0 && !e.st && Math.random() < ab.ch * (a.pet ? traitK(a.lvl) : 1)) { const st = stPick(ab.st); if (st === 2 && a.type === 'electric') e.shockT = G.time + STATUS[2].dur; inflict(e, st); }
 }
 
 /* ---------- Captura ---------- */
