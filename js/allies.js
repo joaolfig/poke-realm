@@ -781,11 +781,11 @@ function openPC(n) {
   sfx('open');
 }
 function closePC() { $('pcwin').classList.add('hidden'); $('ptip').classList.add('hidden'); G.pcRef = null; }
-function pcCard(m, attr, sel, out) {
+function pcCard(m, attr, sel, out, ops) {
   if (!m) return `<div class="dexc pcempty" ${attr}><span>vaga livre</span></div>`;
   const ty = monTypes(m).map(t => `<i class="dt" style="background:${TYPE_COLORS[t]}"></i>`).join(''), pw = petPower(m);
   return `<div class="dexc pccard ${sel ? 'sel' : ''} ${out ? 'out' : ''}" ${attr} draggable="true"><em>Nv ${m.lvl}</em>${m.fav ? '<b class="fav">★</b>' : ''}
-    <img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt="" draggable="false"><span>${esc(m.name)}</span><div class="dts">${ty}</div><small>${pw ? `⚔ ${pw}/s` : 'não ataca'}</small></div>`;
+    <img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt="" draggable="false"><span>${esc(m.name)}</span><div class="dts">${ty}</div><small>${pw ? `⚔ ${pw}/s` : 'não ataca'}</small>${sel && ops ? `<div class="pcops">${ops}</div>` : ''}</div>`;
 }
 // lista do PC já filtrada e ordenada; cada item guarda o índice real em P.box
 function pcView(P) {
@@ -799,9 +799,8 @@ function renderPCWin() {
   P.box = P.box || [];
   const v = G.pcView;
   if (!$('pcgrid')) {
-    $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento <i class="pchelp" title="Clique num Pokémon para ver a ficha. Um da equipe + um do PC = troca; dois da equipe = trocam de lugar. Duplo clique ou arrastar o cartão leva direto de um lado para o outro. Favoritos (★) ficam sempre no começo do PC. Borda verde = está em campo.">?</i></span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
+    $('pcwin').innerHTML = `<div class="dexhead"><span class="dextitle">💻 PC · Armazenamento <i class="pchelp" title="Passe o mouse num Pokémon para ver a ficha. Clique para selecionar: aparecem no cartão ★ favorito, ⬇⬆ guardar/levar e 🍃 soltar. Um da equipe + um do PC = trocam na hora; dois da equipe = trocam de lugar. Duplo clique ou arrastar o cartão leva direto de um lado para o outro. Favoritos (★) ficam sempre no começo do PC. Borda verde = está em campo.">?</i></span><button data-pca="x" title="Fechar (Esc)">✕</button></div>
       <h4 id="pcteamh"></h4><div class="pcteam" id="pcteam"></div>
-      <div class="pcdet" id="pcdet"></div>
       <h4 id="pcboxh"></h4>
       <div class="pctools"><input type="text" id="pcq" placeholder="🔎 Buscar pelo nome" autocomplete="off"><select id="pcty"></select><select id="pcsort" title="Ordenar por">${Object.entries(PC_SORT).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select><button data-pca="dir" id="pcdir"></button></div>
       <div class="dexgrid pcgrid" id="pcgrid"></div>`;
@@ -816,8 +815,7 @@ function renderPCWin() {
   $('pcsort').value = v.sort;
   const cap = petCap(P), tS = G.pcSelT;
   $('pcteamh').innerHTML = `Equipe ${P.pets.length}/${cap}`;
-  $('pcteam').innerHTML = Array.from({ length: cap }, (_, i) => pcCard(P.pets[i], `data-pct="${i}"`, tS === i, P.petAct.includes(i))).join('');
-  renderPCDet(P);
+  $('pcteam').innerHTML = Array.from({ length: cap }, (_, i) => pcCard(P.pets[i], `data-pct="${i}"`, tS === i, P.petAct.includes(i), pcOps(P, 't', P.pets[i]))).join('');
   renderPCGrid();
   $('ptip').classList.add('hidden');
 }
@@ -829,29 +827,16 @@ function renderPCGrid() {
   $('pcty').value = v.ty;
   $('pcdir').textContent = v.desc ? '↓' : '↑'; $('pcdir').title = v.desc ? 'Do maior para o menor (clique para inverter)' : 'Do menor para o maior (clique para inverter)';
   $('pcboxh').textContent = `PC · ${P.box.length} Pokémon${list.length < P.box.length ? ` (mostrando ${list.length})` : ''}`;
-  $('pcgrid').innerHTML = list.map(o => pcCard(o.m, `data-pcb="${o.i}"`, G.pcSelB === o.i)).join('') ||
+  $('pcgrid').innerHTML = list.map(o => pcCard(o.m, `data-pcb="${o.i}"`, G.pcSelB === o.i, false, pcOps(P, 'b', o.m, o.i))).join('') ||
     `<div class="small">${P.box.length ? 'Nenhum Pokémon do PC combina com a busca.' : 'O PC está vazio. Quando a equipe estiver cheia, os Pokémon capturados vêm para cá.'}</div>`;
 }
-// barra fina de ações de quem está selecionado (a ficha completa aparece passando o mouse no cartão)
-function renderPCDet(P) {
-  const full = P.pets.length >= petCap(P), tm = P.pets[G.pcSelT], bm = P.box[G.pcSelB], nm = m => `<b>${esc(m.name)}</b> Nv ${m.lvl}`;
-  let body = '', btns = '';
-  if (tm && bm) {
-    body = `${nm(tm)} <span class="pcarrow">⇄</span> ${nm(bm)}`;
-    btns = '<button data-pca="trocar" class="good">⇄ Trocar</button>';
-  } else if (tm) {
-    body = nm(tm);
-    btns = `<button data-pca="esq" ${G.pcSelT <= 0 ? 'disabled' : ''} title="Mover para a esquerda">◀</button><button data-pca="dir2" ${G.pcSelT >= P.pets.length - 1 ? 'disabled' : ''} title="Mover para a direita">▶</button>
-      <button data-pca="fav" title="${tm.fav ? 'Tirar dos favoritos' : 'Favorito'}">${tm.fav ? '☆' : '★'}</button>
-      <button data-pca="guardar" ${P.pets.length <= 1 ? 'disabled title="Fique com pelo menos um"' : ''}>⬇ Guardar</button>`;
-  } else if (bm) {
-    body = nm(bm) + (full ? ' <span class="small">· equipe cheia: clique em quem sai</span>' : '');
-    btns = `<button data-pca="fav" title="${bm.fav ? 'Tirar dos favoritos' : 'Favorito'}">${bm.fav ? '☆' : '★'}</button>
-      <button data-pca="soltar" class="${G.pcRel === G.pcSelB ? 'bad' : ''}" title="Devolver à natureza (continua registrado na Pokédex)">${G.pcRel === G.pcSelB ? '⚠ Soltar para sempre?' : '🍃 Soltar'}</button>
-      ${full ? '' : '<button data-pca="pegar" class="good">⬆ Para a equipe</button>'}`;
-  }
-  $('pcdet').classList.toggle('hidden', !body);
-  $('pcdet').innerHTML = body ? `<span class="pcdetb">${body}</span><span class="pcbtns">${btns}</span>` : '';
+// botões no próprio cartão selecionado: favorito, guardar/levar para a equipe e soltar (este pede um 2º clique)
+function pcOps(P, side, m, i) {
+  if (!m) return '';
+  const fav = `<button data-pca="fav" title="${m.fav ? 'Tirar dos favoritos' : 'Favorito (fica no começo do PC)'}">${m.fav ? '☆' : '★'}</button>`;
+  if (side === 't') return fav + (P.pets.length > 1 ? '<button data-pca="guardar" title="Guardar no PC">⬇</button>' : '');
+  return fav + (P.pets.length < petCap(P) ? '<button data-pca="pegar" class="good" title="Levar para a equipe">⬆</button>' : '') +
+    `<button data-pca="soltar" class="${G.pcRel === i ? 'bad' : ''}" title="${G.pcRel === i ? 'Clique de novo para soltar para sempre' : 'Soltar (continua registrado na Pokédex)'}">${G.pcRel === i ? '⚠' : '🍃'}</button>`;
 }
 // mouse sobre um cartão: a mesma ficha do painel (dano por segundo, cura, traço, evolução, HMs)
 function pcHover(el) {
@@ -890,9 +875,14 @@ document.addEventListener('click', ev => {
   if (t.dataset.pct !== undefined) {
     const i = +t.dataset.pct;
     if (!P.pets[i]) { if (G.pcSelB >= 0) pcAct(P, 'pegar', G.pcSelB); }
-    else if (G.pcSelT >= 0 && G.pcSelT !== i && G.pcSelB < 0) pcQuick(P, 't', G.pcSelT, i); // dois da equipe: trocam de lugar
+    else if (G.pcSelB >= 0) { pcQuick(P, 'b', G.pcSelB, i); G.pcSelB = -1; G.pcSelT = -1; } // um do PC já escolhido: troca
+    else if (G.pcSelT >= 0 && G.pcSelT !== i) pcQuick(P, 't', G.pcSelT, i); // dois da equipe: trocam de lugar
     else G.pcSelT = G.pcSelT === i ? -1 : i;
-  } else if (t.dataset.pcb !== undefined) { const i = +t.dataset.pcb; if (G.pcRel !== i) G.pcRel = -1; G.pcSelB = G.pcSelB === i ? -1 : i; }
+  } else if (t.dataset.pcb !== undefined) {
+    const i = +t.dataset.pcb; if (G.pcRel !== i) G.pcRel = -1;
+    if (G.pcSelT >= 0 && P.pets[G.pcSelT]) { pcQuick(P, 'b', i, G.pcSelT); G.pcSelT = -1; G.pcSelB = -1; } // um da equipe já escolhido: troca
+    else G.pcSelB = G.pcSelB === i ? -1 : i;
+  }
   else if (a === 'x') return closePC();
   else if (a === 'guardar') pcAct(P, 'guardar', G.pcSelT);
   else if (a === 'pegar') pcAct(P, 'pegar', G.pcSelB);
