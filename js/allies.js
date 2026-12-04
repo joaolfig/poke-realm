@@ -832,26 +832,26 @@ function renderPCGrid() {
   $('pcgrid').innerHTML = list.map(o => pcCard(o.m, `data-pcb="${o.i}"`, G.pcSelB === o.i)).join('') ||
     `<div class="small">${P.box.length ? 'Nenhum Pokémon do PC combina com a busca.' : 'O PC está vazio. Quando a equipe estiver cheia, os Pokémon capturados vêm para cá.'}</div>`;
 }
+// barra fina de ações de quem está selecionado (a ficha completa aparece passando o mouse no cartão)
 function renderPCDet(P) {
-  const full = P.pets.length >= petCap(P), tm = P.pets[G.pcSelT], bm = P.box[G.pcSelB];
-  const sheet = (m, where) => `<div class="pcsheet"><img src="${petIconUrl(m.pid) || dexIcon(m.pid)}" alt=""><div><div class="small">${where}</div>${petTip(P, m)}</div></div>`;
+  const full = P.pets.length >= petCap(P), tm = P.pets[G.pcSelT], bm = P.box[G.pcSelB], nm = m => `<b>${esc(m.name)}</b> Nv ${m.lvl}`;
   let body = '', btns = '';
   if (tm && bm) {
-    body = `<div class="pccmp">${sheet(tm, 'Sai da equipe')}<b class="pcarrow">⇄</b>${sheet(bm, 'Entra na equipe')}</div>`;
+    body = `${nm(tm)} <span class="pcarrow">⇄</span> ${nm(bm)}`;
     btns = '<button data-pca="trocar" class="good">⇄ Trocar</button>';
   } else if (tm) {
-    body = sheet(tm, `Equipe · posição ${G.pcSelT + 1}${P.petAct.includes(G.pcSelT) ? ' · em campo' : ''}`);
-    btns = `<button data-pca="guardar" ${P.pets.length <= 1 ? 'disabled title="Fique com pelo menos um"' : ''}>⬇ Guardar no PC</button>
-      <span class="pcmove"><button data-pca="esq" ${G.pcSelT <= 0 ? 'disabled' : ''} title="Mover para a esquerda">◀</button><button data-pca="dir2" ${G.pcSelT >= P.pets.length - 1 ? 'disabled' : ''} title="Mover para a direita">▶</button></span>
-      <button data-pca="fav">${tm.fav ? '☆ Tirar dos favoritos' : '★ Favorito'}</button>`;
+    body = nm(tm);
+    btns = `<button data-pca="esq" ${G.pcSelT <= 0 ? 'disabled' : ''} title="Mover para a esquerda">◀</button><button data-pca="dir2" ${G.pcSelT >= P.pets.length - 1 ? 'disabled' : ''} title="Mover para a direita">▶</button>
+      <button data-pca="fav" title="${tm.fav ? 'Tirar dos favoritos' : 'Favorito'}">${tm.fav ? '☆' : '★'}</button>
+      <button data-pca="guardar" ${P.pets.length <= 1 ? 'disabled title="Fique com pelo menos um"' : ''}>⬇ Guardar</button>`;
   } else if (bm) {
-    body = sheet(bm, full ? 'No PC · a equipe está cheia: clique em quem sai' : 'No PC');
-    btns = `${full ? '' : '<button data-pca="pegar" class="good">⬆ Levar para a equipe</button>'}
-      <button data-pca="fav">${bm.fav ? '☆ Tirar dos favoritos' : '★ Favorito'}</button>
-      <button data-pca="soltar" class="${G.pcRel === G.pcSelB ? 'bad' : ''}" title="Devolver à natureza (continua registrado na Pokédex)">${G.pcRel === G.pcSelB ? '⚠ Confirmar: soltar para sempre' : '🍃 Soltar'}</button>`;
+    body = nm(bm) + (full ? ' <span class="small">· equipe cheia: clique em quem sai</span>' : '');
+    btns = `<button data-pca="fav" title="${bm.fav ? 'Tirar dos favoritos' : 'Favorito'}">${bm.fav ? '☆' : '★'}</button>
+      <button data-pca="soltar" class="${G.pcRel === G.pcSelB ? 'bad' : ''}" title="Devolver à natureza (continua registrado na Pokédex)">${G.pcRel === G.pcSelB ? '⚠ Soltar para sempre?' : '🍃 Soltar'}</button>
+      ${full ? '' : '<button data-pca="pegar" class="good">⬆ Para a equipe</button>'}`;
   }
   $('pcdet').classList.toggle('hidden', !body);
-  $('pcdet').innerHTML = body ? `<div class="pcdetb">${body}</div>${btns ? `<div class="pcbtns">${btns}</div>` : ''}` : '';
+  $('pcdet').innerHTML = body ? `<span class="pcdetb">${body}</span><span class="pcbtns">${btns}</span>` : '';
 }
 // mouse sobre um cartão: a mesma ficha do painel (dano por segundo, cura, traço, evolução, HMs)
 function pcHover(el) {
